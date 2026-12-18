@@ -1,7 +1,4 @@
-load PEANO-NAT-EXTRA.maude
-load ../mUnit.maude
-
-(munit PEANO-NAT-EXTRA is
+munit PEANO-NAT-EXTRA is
 		*** Comenzaremos viendo como se comportan los constructores
 	assertDifferent(0, s(0))
 	assertEqual(s(s(s(0))), s^3(0))
@@ -39,4 +36,4 @@ load ../mUnit.maude
 	assertTrue(s^2(0) > 0)
 	assertTrue(s^3(0) > s^2(0))
 	assertFalse(s^2(0) > s^3(0))
-endu)
+endu

@@ -1,9 +1,6 @@
-load VASIJAS.maude
-load ../mUnit.maude
-
-(munit VASIJAS is
+munit VASIJAS is
 	***Comencemos viendo la funcion inicial
-   assertEqual(inicial, vasija(0, 3) , vasija(0, 5) , vasija(0, 8))
+   assertEqual(inicial, (vasija(0, 3) , vasija(0, 5) , vasija(0, 8)))
 	***Obliguemosle a usar la regla vacia
    assertReachable(vasija(3, 3), vasija(0, 3))
    assertReachableBnd(vasija(3, 3), vasija(0, 3), 1)
@@ -16,4 +13,4 @@ load ../mUnit.maude
 	***Obliguemosle a usar la regla transferir2
    assertReachable((vasija(5, 5) , vasija(0, 3)), (vasija(2, 5) , vasija(3, 3)))
    assertReachableBnd((vasija(5, 5) , vasija(0, 3)), (vasija(2, 5) , vasija(3, 3)), 1)
-endu)
+endu

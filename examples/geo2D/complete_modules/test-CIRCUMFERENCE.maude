@@ -1,7 +1,4 @@
-load CIRCUMFERENCE.maude
-load ../mUnit.maude
-
-(munit CIRCUMFERENCE is 
+munit CIRCUMFERENCE is 
 		***Funciones referidas a las circunferencias.
 		***Funcion circumference-center.
 	assertEqual(circumference-center(c(p(1.0 2.0), 3.0)), p(1.0 2.0))
@@ -47,4 +44,4 @@ load ../mUnit.maude
 	assertEqual(cut-point-c-c(c(p(2.0 0.0), 1.0), c(p(2.0 2.0), 1.0)), p(2.0 1.0) p(2.0 1.0))
 	assertEqual(cut-point-c-c(c(p(0.0 2.0), 1.0), c(p(2.0 2.0), 1.0)), p(1.0 2.0) p(1.0 2.0))
 
-endu)
+endu

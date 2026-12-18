@@ -18,6 +18,7 @@ Syntax and use
 Unit tests are defined in modules with syntax **munit MODULE is ASSERTIONS endu**,
 where **MODULE** is the name of the module that will be tested and **ASSERTIONS**
 is a list of assertions following the syntax described below.
+Line comments starting with **\*\*\*** or **---** can be used inside the module.
 
 Take into account the following instructions when using the tool:
 - Maude must be started with the **-allow-files** option, so external files
@@ -71,6 +72,44 @@ hasSolution(2, 0, *, 7, true = true /\ 9 > 4 = true) passed.
 ```
 
 
+
+Non-interactive mode
+--------------------
+
+To run a test file without the interactive loop, load **munitIO.maude** instead
+of **io.maude** and use one of these functions:
+
+- **runTests(path)** receives the path of a test file, prints the same report as the **open** command and finishes.
+
+  ```
+  $> maude -allow-files examples/add_even.maude munitIO.maude
+  Maude> erew runTests("examples/add_even_test.maude") .
+  ```
+
+- **runTestsResult(path)** receives the path of a test file, prints nothing and finishes with the result as a tuple:
+
+  ```
+  Maude> erew runTestsResult("examples/add_even_test.maude") .
+  result Configuration: <> munitResult(< 6, 2, INFO >)
+  ```
+
+  The first component is the number of tests that passed, the second the
+  number of tests that failed, and **INFO** is a list of quoted identifiers
+  with the details of each test. If the file cannot be opened or is not a valid
+  **munit** module, the result is **munitResult(munitError(MSG))**, with **MSG** a
+  string explaining the problem.
+
+- **runTestsString(text)** receives the **munit** module itself as a string, so
+  it needs neither files nor **-allow-files**. It is a function, so it is used
+  with **red**, and returns the same tuple (or **munitError(MSG)**):
+
+  ```
+  Maude> red runTestsString("munit FOO+ is assertEqual(3, add(1, 2)) endu") .
+  result UnitResult: < 1, 0, INFO >
+  ```
+
+In the first two functions, relative paths are resolved from the directory of the file that contains the
+command.
 
 Available commands:
 -------------------

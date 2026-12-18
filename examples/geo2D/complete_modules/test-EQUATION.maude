@@ -1,7 +1,4 @@
-load EQUATION.maude
-load ../mUnit.maude
-
-(munit EQUATION is
+munit EQUATION is
 		*** Veamos ahora las funciones referidas a las ecuaciones de primer grado.
 	assertEqual(first-degree-equation(2.0, 1.0), - 0.5)
 		*** Veamos ahora las funciones referidas a las ecuaciones de segundo grado.
@@ -13,4 +10,4 @@ load ../mUnit.maude
 	assertEqual(second-degree-equation-1(0.0, 5.0, -2.0), second-degree-equation-2(0.0, 1.0, -2.0 / 5.0))
 	assertEqual(second-degree-equation-1(0.0, 5.0, -2.0), first-degree-equation(5.0, -2.0))
 	
-endu)
+endu

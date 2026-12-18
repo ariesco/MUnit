@@ -1,7 +1,4 @@
-load Lista.maude
-load ../mUnit.maude
-
-(munit Lista is
+munit Lista is
 	*** Veamos los constructores
    assertEqual(mt, mt mt)
    assertEqual(***, mt 1.0)
@@ -14,4 +11,4 @@ load ../mUnit.maude
    assertEqual(length-list(2.0), 1.0)
    assertDifferent(length-list(2.0), 2.0)
 
-endu)
+endu

@@ -1,7 +1,4 @@
-load POINT.maude
-load ../mUnit.maude
-
-(munit POINT is
+munit POINT is
 		*** comenzaremos viendo como se comportan las funciones referidas a las listas.
 	assertEqual(mt p(1.0 1.0), p(1.0 1.0))
 	assertEqual(mt p(1.0 1.0) mt p(2.0 2.0), p(1.0 1.0) p(2.0 2.0))
@@ -40,4 +37,4 @@ load ../mUnit.maude
 	assertTrue(equal-epsilon(5.0 ,5.00001 , 10.0 ^ (-4.0)))
 	assertFalse(equal-epsilon(7.0 ,7.1 , 10.0 ^ (-2.0)))
 	assertEqual(equal-epsilon(1.01010, 1.01011, 10.0 ^ (-4.0)), equal-epsilon(1.01011, 1.01010, 10.0 ^ (-4.0)))
-endu)
+endu
