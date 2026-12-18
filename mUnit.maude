@@ -594,6 +594,41 @@ fmod MUNIT-COMMAND-PROCESSING is
      QIL' := '\! '\n '\r 'No 'parse 'for '\o
              '\n QIL '\n .
 
+ ************************************************************************************
+ ********************             assertUnreachable            **********************
+ ************************************************************************************
+
+ ceq procProps(M, 'assertUnreachable[T, T']) = < 1, 0, QIL >
+  if TSB := solveBubbles(M, T) /\
+     TSB' := solveBubbles(M, T') /\
+     T1 := reduce(M, TSB) /\
+     T2 := reduce(M, TSB') /\
+     metaSearch(M, T1, T2, nil, '*, unbounded, 0) == failure /\
+     QIL := '\! '\n 'assertUnreachable '`( metaPrettyPrint(M, T1, printOpts) '`,
+                                           metaPrettyPrint(M, T2, printOpts) '`) '
+            '\g 'passed. '\o '\n .
+ ceq procProps(M, 'assertUnreachable[T, T']) = < 0, 1, QIL >
+  if TSB := solveBubbles(M, T) /\
+     TSB' := solveBubbles(M, T') /\
+     T1 := reduce(M, TSB) /\
+     T2 := reduce(M, TSB') /\
+     metaSearch(M, T1, T2, nil, '*, unbounded, 0) =/= failure /\
+     QIL := '\! '\n 'assertUnreachable '`( metaPrettyPrint(M, T1, printOpts) '`,
+                                         metaPrettyPrint(M, T2, printOpts) '`) '
+            '\r 'failed. '\o '\n  .
+ ceq procProps(M, 'assertUnreachable[T, T']) = < 0, 1, QIL' >
+  if 'bubble[T1] := T /\
+     QIL := downQidList(T1) /\
+     not (solveBubbles(M, T) :: Term) /\
+     QIL' := '\! '\n '\r 'No 'parse 'for '\o
+             '\n QIL '\n .
+ ceq procProps(M, 'assertUnreachable[T, T']) = < 0, 1, QIL' >
+  if 'bubble[T1] := T' /\
+     QIL := downQidList(T1) /\
+     not (solveBubbles(M, T) :: Term) /\
+     QIL' := '\! '\n '\r 'No 'parse 'for '\o
+             '\n QIL '\n .
+
  **********************************************************************************
  ********************           assertReachableBnd           **********************
  **********************************************************************************

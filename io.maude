@@ -110,6 +110,13 @@ fmod MUNIT-SIGNATURE is
   op assertReachable : @Bubble@ @Bubble@ -> @MUnitPredicate@ [ctor] .
 
   *********************************************************************************
+  *** Indicates that t' is not reachable from t within an unbounded number      ***
+  *** of steps.                                                                 ***
+  *** Usage: assertUnreachable(t, t')                                           ***
+  *********************************************************************************
+  op assertUnreachable : @Bubble@ @Bubble@ -> @MUnitPredicate@ [ctor] .
+
+  *********************************************************************************
   *** Indicates that t' is reachable from t' within n steps.                    ***
   *** Usage: assertReachableBnd(t, t', bnd)                                     ***
   *********************************************************************************
@@ -187,7 +194,8 @@ fmod META-MUNIT-SIGN is
                                   'endfm 'endsm 'sorts 'subsort 'subsorts
                                   'subclass 'subclasses 'op 'ops
                                   'protecting 'pr 'including 'inc 'extending
-                                  'ctor 'assoc 'comm '==)))] .
+                                  'ctor 'assoc 'comm '==
+                                  'munit 'endu)))] .
         none
         none
      endfm) .
@@ -212,6 +220,7 @@ mod MUNIT-IO is
  ***             ***
 
  var  AtS : AttributeSet .
+ var  RP? : ResultPair? .
  vars S D TXT : String .
  vars CORR FAIL : Nat .
  var  UR : UnitResult .
@@ -309,6 +318,13 @@ mod MUNIT-IO is
    => < munit : MUnit | state: executing, data: "", parsed: T, AtS >
    if {T, Ty} := metaParse(MUNIT-GRAMMAR, tokenize(D), '@MUnitModule@) .
 
+ crl [parse-module-error] :
+     < munit : MUnit | state: processing, data: D, AtS >
+  => < munit : MUnit | state: write&wait, data: "", AtS >
+     write(stdout, munit, noParseMsg)
+  if RP? := metaParse(MUNIT-GRAMMAR, tokenize(D), '@MUnitModule@) /\
+     not (RP? :: ResultPair) .
+
  ************************
  ***                  ***
  ***     Executing    ***
@@ -372,7 +388,8 @@ mod MUNIT-IO is
      < munit : MUnit | state: idle, AtS >
   => < munit : MUnit | state: write&wait, AtS >
      write(stdout, munit, noParseMsg)
-  if not (metaParse(COMMANDS-GRAMMAR, tokenize(S), '@Command@) :: ResultPair) .
+  if RP:ResultPair? := metaParse(COMMANDS-GRAMMAR, tokenize(S), '@Command@) /\
+     not (metaParse(COMMANDS-GRAMMAR, tokenize(S), '@Command@) :: ResultPair) [print RP:ResultPair?] .
 
  ************************************
  ***                              ***
@@ -389,7 +406,7 @@ mod MUNIT-IO is
 endm
 
 *** for debugging purposes
-set print attribute off .
+set print attribute on .
 
 erew run .
 
