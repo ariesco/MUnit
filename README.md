@@ -136,6 +136,8 @@ searches (**hasSolution**, **noSolution**, **assertReachableBnd**,
 **assertUnreachableBnd**) and condition of **assertMatchesCond**.
 - **matchedWith(SB)**: substitution found by **assertMatches** and
 **assertMatchesCond** when they pass.
+- **usingStrategy(S)** and **results(TL)**: strategy of the strategy assertions and,
+when they fail, the results it produced.
 - **message(Q)**: message of **assertTrueMsg**.
 - **note(MSG)**: any other explanation.
 
@@ -179,6 +181,13 @@ within **bnd** steps.
 **pat**, which may contain variables (e.g., **s(N:Nat)**).
 * **assertMatchesCond(t, pat, cond)** passes if the normal form of **t** matches
 **pat** with a substitution that fulfills the condition **cond**.
+* **assertStratResult(t, s, t')** passes if **t'** is one of the results of
+rewriting **t** with the strategy **s** (as in **srewrite t using s**).
+* **assertStratOnly(t, s, t')** passes if the strategy **s** produces at least one
+result from **t** and all of them are **t'**.
+* **assertStratNoResult(t, s, t')** passes if **t'** is not one of the results of
+rewriting **t** with **s**.
+* **assertStratFails(t, s)** passes if rewriting **t** with **s** produces no results.
 * **hasSolution(t, pat, mode, bound, cond)** passes when there exists at least one
 reachable term that, starting from **t**, matches the pattern **pat** and fulfills the
 condition **cond** in at most **bound** (either **unbounded** or a natural
@@ -187,3 +196,21 @@ or more steps; and !, for final states.
 * **noSolution(t, pat, mode, bound, cond)** passes when no reachable solution was expected
 from **t**, matching the pattern **pat** and fulfilling the
 condition **cond** in at most **bound**.
+
+Strategies
+----------
+
+The strategy assertions can be used with any module with rules; strategies
+declared with **strat** and **sd** require a strategy module (**smod**). The
+files **examples/counter.maude** and **examples/counter_test.maude** show them:
+
+```
+$> maude -allow-files examples/counter.maude munitIO.maude
+Maude> erew runTests("examples/counter_test.maude") .
+```
+
+Take into account that **assertStratOnly**, **assertStratNoResult** and
+**assertStratFails** compute all the results of the strategy, so they do not
+finish if the strategy has infinitely many results. Rule labels and strategy
+names that are Maude keywords (such as **inc** or **pr**) cannot be used inside
+assertions.

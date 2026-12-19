@@ -48,6 +48,9 @@ fmod UNIT-RESULT is
  op searchCond : Condition -> InfoItem [ctor] .
  *** Substitution found by assertMatches and assertMatchesCond
  op matchedWith : Substitution -> InfoItem [ctor] .
+ *** Strategy of the strategy assertions and the results it produced
+ op usingStrategy : Strategy -> InfoItem [ctor] .
+ op results : TermList -> InfoItem [ctor] .
  *** Message of assertTrueMsg
  op message : Qid -> InfoItem [ctor] .
  *** Any other explanation
@@ -248,6 +251,7 @@ fmod MUNIT-COMMAND-PROCESSING is
  var  C : Constant .
  var  BND : Bound .
  var  SB? : Substitution? .
+ var  ST : Strategy .
  var  T? : [Term] .
  var  M : Module .
  vars Q Q' : Qid .
@@ -579,6 +583,91 @@ fmod MUNIT-COMMAND-PROCESSING is
   if T1 := reduce(M, T) /\
      SB? := metaMatch(M, T', T1, COND, 0) .
 
+**********************************************************************************
+ ********************               Strategies                *********************
+ **********************************************************************************
+
+ *** assertStratResult(t, s, t'), assertStratOnly(t, s, t'),
+ *** assertStratNoResult(t, s, t') and assertStratFails(t, s)
+ ceq procProps(M, Q[T, T', T'']) = procStrat(Q, M, TSB, ST, TSB'')
+  if stratWithTerm?(Q) /\
+     TSB := solveBubbles(M, T) /\
+     ST := solveStrat(M, T') /\
+     TSB'' := solveBubbles(M, T'') .
+ ceq procProps(M, 'assertStratFails[T, T'])
+   = if stratResults(M, T1, ST, 0) == empty
+     then ok('assertStratFails, TSB, usingStrategy(ST))
+     else ko('assertStratFails, TSB, usingStrategy(ST) results(stratResults(M, T1, ST, 0)))
+     fi
+  if TSB := solveBubbles(M, T) /\
+     ST := solveStrat(M, T') /\
+     T1 := reduce(M, TSB) .
+ ceq procProps(M, Q[T, T', T'']) = noParseIn(Q, T, noInfo)
+  if stratWithTerm?(Q) /\
+     noParse?(M, T) .
+ ceq procProps(M, Q[T, T', T'']) = noParseIn(Q, T', noInfo)
+  if stratWithTerm?(Q) /\
+     noStratParse?(M, T') .
+ ceq procProps(M, Q[T, T', T'']) = noParseIn(Q, T'', noInfo)
+  if stratWithTerm?(Q) /\
+     noParse?(M, T'') .
+ ceq procProps(M, 'assertStratFails[T, T']) = noParseIn('assertStratFails, T, noInfo)
+  if noParse?(M, T) .
+ ceq procProps(M, 'assertStratFails[T, T']) = noParseIn('assertStratFails, T', noInfo)
+  if noStratParse?(M, T') .
+
+ op stratWithTerm? : Qid -> Bool .
+ eq stratWithTerm?(Q) = Q == 'assertStratResult or Q == 'assertStratOnly or
+                        Q == 'assertStratNoResult .
+
+ op solveStrat : Module Term ~> Strategy [memo] .
+ ceq solveStrat(M, 'bubble[T]) = ST
+  if ST := metaParseStrategy(M, none, downQidList(T)) .
+
+ op noStratParse? : Module Term -> Bool .
+ eq noStratParse?(M, 'bubble[T]) = not (solveStrat(M, 'bubble[T]) :: Strategy) .
+ eq noStratParse?(M, T) = false [owise] .
+
+ *** All the results of applying the strategy, from the N-th one
+ op stratResults : Module Term Strategy Nat -> TermList .
+ ceq stratResults(M, T, ST, N) = (T1, stratResults(M, T, ST, s N))
+  if {T1, Ty} := metaSrewrite(M, T, ST, breadthFirst, N) .
+ eq stratResults(M, T, ST, N) = empty [owise] .
+
+ *** Whether T' is one of the results, stopping as soon as it is found
+ op stratReaches : Module Term Strategy Term Nat -> Bool .
+ ceq stratReaches(M, T, ST, T', N) = T1 == T' or-else stratReaches(M, T, ST, T', s N)
+  if {T1, Ty} := metaSrewrite(M, T, ST, breadthFirst, N) .
+ eq stratReaches(M, T, ST, T', N) = false [owise] .
+
+ op allEqual : TermList Term -> Bool .
+ eq allEqual(empty, T) = true .
+ eq allEqual((T', TL), T) = T' == T and allEqual(TL, T) .
+
+ op procStrat : Qid Module Term Strategy Term -> UnitResult .
+ ceq procStrat('assertStratResult, M, T, ST, T')
+   = if stratReaches(M, T1, ST, T2, 0)
+     then ok('assertStratResult, (T, T'), usingStrategy(ST))
+     else ko('assertStratResult, (T, T'), usingStrategy(ST) results(stratResults(M, T1, ST, 0)))
+     fi
+  if T1 := reduce(M, T) /\
+     T2 := reduce(M, T') .
+ ceq procStrat('assertStratNoResult, M, T, ST, T')
+   = if stratReaches(M, T1, ST, T2, 0)
+     then ko('assertStratNoResult, (T, T'), usingStrategy(ST) results(stratResults(M, T1, ST, 0)))
+     else ok('assertStratNoResult, (T, T'), usingStrategy(ST))
+     fi
+  if T1 := reduce(M, T) /\
+     T2 := reduce(M, T') .
+ ceq procStrat('assertStratOnly, M, T, ST, T')
+   = if TL =/= empty and allEqual(TL, T2)
+     then ok('assertStratOnly, (T, T'), usingStrategy(ST))
+     else ko('assertStratOnly, (T, T'), usingStrategy(ST) results(TL))
+     fi
+  if T1 := reduce(M, T) /\
+     T2 := reduce(M, T') /\
+     TL := stratResults(M, T1, ST, 0) .
+
  *** Otherwise
  eq procProps(M, T) = wrong('unknown, "Unknown assertion.") [owise] .
 
@@ -640,7 +729,13 @@ fmod MUNIT-COMMAND-PROCESSING is
  eq printMessage(I) = nil [owise] .
 
  op header : Module Qid TermList Info -> QidList .
- eq header(M, Q, TL, I) = name(Q) '`( printArgs(M, TL) printExtra(M, I) '`) ' .
+ *** Strategy assertions: the strategy is the second argument
+ eq header(M, Q, (T, T'), usingStrategy(ST) I)
+  = name(Q) '`( metaPrettyPrint(M, T, printOpts) '`, metaPrettyPrintStrategy(M, none, ST, printOpts)
+            '`, metaPrettyPrint(M, T', printOpts) '`) ' .
+ eq header(M, Q, T, usingStrategy(ST) I)
+  = name(Q) '`( metaPrettyPrint(M, T, printOpts) '`, metaPrettyPrintStrategy(M, none, ST, printOpts) '`) ' .
+ eq header(M, Q, TL, I) = name(Q) '`( printArgs(M, TL) printExtra(M, I) '`) ' [owise] .
 
  op name : Qid -> Qid .
  eq name('assertTrueMsg) = 'assertTrue .
@@ -677,6 +772,9 @@ fmod MUNIT-COMMAND-PROCESSING is
     '\! 'Its 'sort 'is '\o Ty '\n details(M, Q, I) .
  eq details(M, Q, note(St) I) = '\! tokenize(St) '\o '\n details(M, Q, I) .
  eq details(M, Q, message(Q') I) = ' '---> ' Q' '\n details(M, Q, I) .
+ eq details(M, Q, results(empty) I) = '\! 'The 'strategy 'has 'no 'results. '\o '\n details(M, Q, I) .
+ eq details(M, Q, results((T, TL)) I)
+  = '\! 'Results: '\o printArgs(M, (T, TL)) '\n details(M, Q, I) .
  eq details(M, Q, IT I) = details(M, Q, I) [owise] .
 endfm
 

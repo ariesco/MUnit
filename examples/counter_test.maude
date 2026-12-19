@@ -1,0 +1,13 @@
+*** Tests for counter.maude: 6 of them pass and 3 are prepared to fail
+munit COUNTER-STRAT is
+  assertStratResult(c(0), twice, c(2))
+  assertStratOnly(c(0), twice, c(2))
+  assertStratOnly(c(3), down, c(0))
+  assertStratResult(c(1), incr | decr, c(0))
+  assertStratNoResult(c(1), incr | decr, c(5))
+  assertStratFails(c(0), decr)
+
+  assertStratOnly(c(1), incr | decr, c(2))
+  assertStratResult(c(1), twice, c(1))
+  assertStratFails(c(1), decr)
+endu

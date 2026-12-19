@@ -1,0 +1,26 @@
+*** Example for the strategy assertions of MUnit
+
+mod COUNTER is
+  protecting NAT .
+
+  sort Counter .
+  op c : Nat -> Counter [ctor] .
+
+  var N : Nat .
+
+  rl [incr] : c(N) => c(s N) .
+  rl [decr] : c(s N) => c(N) .
+  rl [reset] : c(N) => c(0) .
+endm
+
+smod COUNTER-STRAT is
+  protecting COUNTER .
+
+  *** Increments the counter twice
+  strat twice @ Counter .
+  sd twice := incr ; incr .
+
+  *** Decrements the counter while possible
+  strat down @ Counter .
+  sd down := decr ! .
+endsm

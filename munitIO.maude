@@ -137,6 +137,17 @@ fmod MUNIT-SIGNATURE is
   op assertMatches : @Bubble@ @Bubble@ -> @MUnitPredicate@ [ctor] .
 
   *********************************************************************************
+  *** Strategies: assertions on the results of srewrite t using s               ***
+  *** Usage: assertStratResult(t, s, t')    t' is one of the results            ***
+  ***        assertStratOnly(t, s, t')      there are results, all equal to t'  ***
+  ***        assertStratNoResult(t, s, t')  t' is not one of the results        ***
+  ***        assertStratFails(t, s)         there are no results                ***
+  *********************************************************************************
+  ops assertStratResult assertStratOnly assertStratNoResult :
+        @Bubble@ @Bubble@ @Bubble@ -> @MUnitPredicate@ [ctor] .
+  op assertStratFails : @Bubble@ @Bubble@ -> @MUnitPredicate@ [ctor] .
+
+  *********************************************************************************
   *** Indicates that the normal form of t matches the pattern pat with a        ***
   *** substitution that fulfills the condition cond.                            ***
   *** Usage: assertMatchesCond(t, pat, cond)                                    ***
