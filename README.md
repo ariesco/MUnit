@@ -90,14 +90,14 @@ of **io.maude** and use one of these functions:
 
   ```
   Maude> erew runTestsResult("examples/add_even_test.maude") .
-  result Configuration: <> munitResult(< 6, 2, INFO >)
+  result Configuration: <> munitResult(< 6, 2, RESULTS >)
   ```
 
   The first component is the number of tests that passed, the second the
-  number of tests that failed, and **INFO** is a list of quoted identifiers
-  with the details of each test. If the file cannot be opened or is not a valid
-  **munit** module, the result is **munitResult(munitError(MSG))**, with **MSG** a
-  string explaining the problem.
+  number of tests that failed, and **RESULTS** has one entry per assertion (see
+  *Structured results* below). If the file cannot be opened, is not a valid
+  **munit** module or the module under test is not loaded, the result is
+  **munitResult(munitError(MSG))**, with **MSG** a string explaining the problem.
 
 - **runTestsString(text)** receives the **munit** module itself as a string, so
   it needs neither files nor **-allow-files**. It is a function, so it is used
@@ -105,11 +105,45 @@ of **io.maude** and use one of these functions:
 
   ```
   Maude> red runTestsString("munit FOO+ is assertEqual(3, add(1, 2)) endu") .
-  result UnitResult: < 1, 0, INFO >
+  result UnitResult: < 1, 0, RESULTS >
   ```
 
 In the first two functions, relative paths are resolved from the directory of the file that contains the
 command.
+
+Structured results
+------------------
+
+Each entry of **RESULTS** is one of:
+- **passed(A, ARGS, INFO)** and **failed(A, ARGS, INFO)**, where **A** is the name
+of the assertion (a **Qid**), **ARGS** its terms as meta-terms and **INFO** a list
+of items that explain the result.
+- **noParse(A, TEXT, INFO)** when a term of the assertion cannot be parsed in the
+module under test.
+- **invalid(A, MSG)** when an argument is not valid (search arrow, bound, condition).
+
+The items of **INFO** are:
+- **reducedTo(T)**: normal form of the term (**assertTrue**, **assertFalse**,
+**assertTrueMsg**, **assertDifferent**).
+- **firstReducedTo(T)** and **secondReducedTo(T)**: normal forms in **assertEqual**.
+- **expectedSort(S)**, **normalForm(T)** and **hasSort(S)**: sort given in the
+assertion, normal form and its least sort (**assertSort**, **assertNoSort**,
+**assertLeqSort**).
+- **searchMode(Q)**, **searchBound(B)** and **searchCond(C)**: arguments of the
+searches (**hasSolution**, **noSolution**, **assertReachableBnd**).
+- **message(Q)**: message of **assertTrueMsg**.
+- **note(MSG)**: any other explanation.
+
+For example:
+
+```
+Maude> red runTestsString("munit FOO+ is assertEqual(3, 4) endu") .
+result UnitResult: < 0, 1, failed('assertEqual, ('s_^3['0.Zero], 's_^4['0.Zero]),
+    firstReducedTo('s_^3['0.Zero]) secondReducedTo('s_^4['0.Zero])) >
+```
+
+**printTests(M, RESULTS)** turns the results into the text report, using the
+module **M** (for example, **upModule('FOO+, true)**) to print the terms.
 
 Available commands:
 -------------------

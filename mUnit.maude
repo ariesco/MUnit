@@ -1,10 +1,54 @@
 fmod UNIT-RESULT is
- pr QID-LIST .
+ pr META-LEVEL .
 
- sort UnitResult .
+ ***********************************************************************
+ *** Result of a test file: < passed tests, failed tests, results >   ***
+ *** with one entry per assertion, in the order of the file.          ***
+ ***********************************************************************
 
- *** Correct test, failed tests, Tests info
- op <_,_,_> : Nat Nat QidList -> UnitResult [ctor] .
+ sorts UnitResult TestResult TestResultList .
+ subsort TestResult < TestResultList .
+
+ op <_,_,_> : Nat Nat TestResultList -> UnitResult [ctor] .
+
+ op noTests : -> TestResultList [ctor] .
+ op __ : TestResultList TestResultList -> TestResultList [ctor assoc id: noTests] .
+
+ *** passed(assertion, arguments, information)
+ op passed : Qid TermList Info -> TestResult [ctor] .
+ *** failed(assertion, arguments, information)
+ op failed : Qid TermList Info -> TestResult [ctor] .
+ *** noParse(assertion, text that could not be parsed, information)
+ op noParse : Qid QidList Info -> TestResult [ctor] .
+ *** invalid(assertion, explanation): wrong bound, search arrow, condition...
+ op invalid : Qid String -> TestResult [ctor] .
+ *** The module under test is not loaded
+ op moduleNotLoaded : Qid -> TestResult [ctor] .
+
+ *** Arguments are the parsed terms (meta-terms) of the assertion. The rest
+ *** of the information, depending on the assertion, is a list of items:
+ sorts InfoItem Info .
+ subsort InfoItem < Info .
+ op noInfo : -> Info [ctor] .
+ op __ : Info Info -> Info [ctor assoc id: noInfo] .
+
+ *** Normal form of the term (assertTrue, assertFalse, assertDifferent)
+ op reducedTo : Term -> InfoItem [ctor] .
+ *** Normal forms of the first and second terms (assertEqual)
+ ops firstReducedTo secondReducedTo : Term -> InfoItem [ctor] .
+ *** Normal form and its least sort (assertSort, assertNoSort, assertLeqSort)
+ op normalForm : Term -> InfoItem [ctor] .
+ op hasSort : Type -> InfoItem [ctor] .
+ *** Sort given in assertSort and assertLeqSort
+ op expectedSort : Type -> InfoItem [ctor] .
+ *** Search arrow, bound and condition (searches and assertReachableBnd)
+ op searchMode : Qid -> InfoItem [ctor] .
+ op searchBound : Bound -> InfoItem [ctor] .
+ op searchCond : Condition -> InfoItem [ctor] .
+ *** Message of assertTrueMsg
+ op message : Qid -> InfoItem [ctor] .
+ *** Any other explanation
+ op note : String -> InfoItem [ctor] .
 endfm
 
 fmod AUX is
@@ -175,6 +219,7 @@ endfm
 
 fmod MUNIT-COMMAND-PROCESSING is
  pr UNIT-RESULT .
+ pr LEXICAL .
  pr AUX .
 
  vars T T' T'' T''' T1 T2 T3 T4 TSB TSB' TSB'' TI TI' TI1 TIS TIS' TIS1 TIS1' MSG : Term .
@@ -200,6 +245,11 @@ fmod MUNIT-COMMAND-PROCESSING is
  var  B : Bool .
  var  K : Kind .
 
+ var  I : Info .
+ var  IT : InfoItem .
+ var  TR : TestResult .
+ vars TRL TRL' : TestResultList .
+
  op procMUnit : Term -> UnitResult .
  ceq procMUnit('munit_is_endu['token[T], T']) = procMUnit(Q, T')
   if Q := downTerm(T, 'error) .
@@ -207,485 +257,341 @@ fmod MUNIT-COMMAND-PROCESSING is
  op procMUnit : Qid Term -> UnitResult .
  ceq procMUnit(Q, T) = procProps(M, T)
   if M := upModule(Q, true) .
- eq procMUnit(Q, T) = < 0, 0, '\n '\r '\! 'Error: '\o 'The
-                              'module 'is 'not 'loaded. '\n > [owise] .
+ eq procMUnit(Q, T) = < 0, 0, moduleNotLoaded(Q) > [owise] .
 
  op procProps : Module Term -> UnitResult .
- ceq procProps(M, '__[T, T']) = < N + N', N1 + N1', QIL QIL' >
-  if < N, N1, QIL > := procProps(M, T) /\
-     < N', N1', QIL' > := procProps(M, T') .
+ ceq procProps(M, '__[T, T']) = < N + N', N1 + N1', TRL TRL' >
+  if < N, N1, TRL > := procProps(M, T) /\
+     < N', N1', TRL' > := procProps(M, T') .
+
+ *** Results with their counters
+ op ok : Qid TermList Info -> UnitResult .
+ eq ok(Q, TL, I) = < 1, 0, passed(Q, TL, I) > .
+ op ko : Qid TermList Info -> UnitResult .
+ eq ko(Q, TL, I) = < 0, 1, failed(Q, TL, I) > .
+ op noParseIn : Qid Term Info -> UnitResult .
+ eq noParseIn(Q, 'bubble[T], I) = < 0, 1, noParse(Q, downQidList(T), I) > .
+ op wrong : Qid String -> UnitResult .
+ eq wrong(Q, St) = < 0, 1, invalid(Q, St) > .
+
+ *** The bubble does not correspond to a term of the module
+ op noParse? : Module Term -> Bool .
+ eq noParse?(M, 'bubble[T]) = not (solveBubbles(M, 'bubble[T]) :: Term) .
+ eq noParse?(M, T) = false [owise] .
 
  *********************************************************************************
  ********************                assertTrue               ********************
  *********************************************************************************
- ceq procProps(M, 'assertTrue[T]) = < 1, 0, QIL' >
-  if T' := solveBubbles(M, T) /\
-     reduce(M, T') == 'true.Bool /\
-     QIL' := '\! '\n 'assertTrue '`( metaPrettyPrint(M, T', printOpts) '`) '
-             '\g 'passed. '\o '\n .
- ceq procProps(M, 'assertTrue[T]) = < 0, 1, QIL' >
-  if T' := solveBubbles(M, T) /\
-     T2 := reduce(M, T') /\
-     T2 =/= 'true.Bool /\
-     QIL' := '\! '\n 'assertTrue '`( metaPrettyPrint(M, T', printOpts) '`) '
-             '\r 'failed. '\o '\n
-             '\! 'Term 'reduced 'to metaPrettyPrint(M, T2, printOpts) '\o '\n .
- ceq procProps(M, 'assertTrue[T]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
+ ceq procProps(M, 'assertTrue[T]) = ok('assertTrue, TSB, noInfo)
+  if TSB := solveBubbles(M, T) /\
+     reduce(M, TSB) == 'true.Bool .
+ ceq procProps(M, 'assertTrue[T]) = ko('assertTrue, TSB, reducedTo(T2))
+  if TSB := solveBubbles(M, T) /\
+     T2 := reduce(M, TSB) /\
+     T2 =/= 'true.Bool .
+ ceq procProps(M, 'assertTrue[T]) = noParseIn('assertTrue, T, noInfo)
+  if noParse?(M, T) .
 
  **********************************************************************************
  ********************                assertFalse               ********************
  **********************************************************************************
- ceq procProps(M, 'assertFalse[T]) = < 1, 0, QIL' >
-  if T' := solveBubbles(M, T) /\
-     reduce(M, T') == 'false.Bool /\
-     QIL' := '\! '\n 'assertFalse '`( metaPrettyPrint(M, T', printOpts) '`) '
-             '\g 'passed. '\o '\n .
- ceq procProps(M, 'assertFalse[T]) = < 0, 1, QIL' >
-  if T' := solveBubbles(M, T) /\
-     T2 := reduce(M, T') /\
-     T2 =/= 'false.Bool /\
-     QIL' := '\! '\n 'assertFalse '`( metaPrettyPrint(M, T', printOpts) '`) '
-             '\r 'failed. '\o '\n
-             '\! 'Term 'reduced 'to metaPrettyPrint(M, T2, printOpts) '\o '\n .
- ceq procProps(M, 'assertFalse[T]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
+ ceq procProps(M, 'assertFalse[T]) = ok('assertFalse, TSB, noInfo)
+  if TSB := solveBubbles(M, T) /\
+     reduce(M, TSB) == 'false.Bool .
+ ceq procProps(M, 'assertFalse[T]) = ko('assertFalse, TSB, reducedTo(T2))
+  if TSB := solveBubbles(M, T) /\
+     T2 := reduce(M, TSB) /\
+     T2 =/= 'false.Bool .
+ ceq procProps(M, 'assertFalse[T]) = noParseIn('assertFalse, T, noInfo)
+  if noParse?(M, T) .
 
  *********************************************************************************
  *******************                assertTrueMsg             ********************
  *********************************************************************************
- ceq procProps(M, 'assertTrueMsg[T, 'token[MSG]]) = < 1, 0, QIL' >
-  if T' := solveBubbles(M, T) /\
-     reduce(M, T') == 'true.Bool /\
-     QIL' := '\! '\n 'assertTrue '`( metaPrettyPrint(M, T', printOpts) '`) '
-             '\g 'passed. '\o '\n
-            ' '---> ' downQid(MSG) '\n .
- ceq procProps(M, 'assertTrueMsg[T, 'token[MSG]]) = < 0, 1, QIL' >
-  if T' := solveBubbles(M, T) /\
-     T2 := reduce(M, T') /\
-     T2 =/= 'true.Bool /\
-     QIL' := '\! '\n 'assertTrue '`( metaPrettyPrint(M, T', printOpts) '`) '
-             '\r 'failed. '\o '\n
-             '\! 'Term 'reduced 'to metaPrettyPrint(M, T2, printOpts) '\o '\n
-             ' '---> ' downQid(MSG) '\n .
- ceq procProps(M, 'assertTrueMsg[T, 'token[MSG]]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n
-             ' '---> ' downQid(MSG) '\n .
+ ceq procProps(M, 'assertTrueMsg[T, 'token[MSG]]) = ok('assertTrueMsg, TSB, message(downQid(MSG)))
+  if TSB := solveBubbles(M, T) /\
+     reduce(M, TSB) == 'true.Bool .
+ ceq procProps(M, 'assertTrueMsg[T, 'token[MSG]])
+   = ko('assertTrueMsg, TSB, reducedTo(T2) message(downQid(MSG)))
+  if TSB := solveBubbles(M, T) /\
+     T2 := reduce(M, TSB) /\
+     T2 =/= 'true.Bool .
+ ceq procProps(M, 'assertTrueMsg[T, 'token[MSG]])
+   = noParseIn('assertTrueMsg, T, message(downQid(MSG)))
+  if noParse?(M, T) .
 
  **********************************************************************************
  ********************                assertEqual               ********************
  **********************************************************************************
- ceq procProps(M, 'assertEqual[T, T']) = < 1, 0, QIL >
+ ceq procProps(M, 'assertEqual[T, T']) = ok('assertEqual, (TSB, TSB'), noInfo)
   if TSB := solveBubbles(M, T) /\
      TSB' := solveBubbles(M, T') /\
-     reduce(M, TSB) == reduce(M, TSB') /\
-     QIL := '\! '\n 'assertEqual '`( metaPrettyPrint(M, TSB, printOpts) '`,
-            metaPrettyPrint(M, TSB', printOpts) '`) ' '\g 'passed. '\o '\n .
- ceq procProps(M, 'assertEqual[T, T']) = < 0, 1, QIL >
+     reduce(M, TSB) == reduce(M, TSB') .
+ ceq procProps(M, 'assertEqual[T, T'])
+   = ko('assertEqual, (TSB, TSB'), firstReducedTo(T1) secondReducedTo(T2))
   if TSB := solveBubbles(M, T) /\
      TSB' := solveBubbles(M, T') /\
      T1 := reduce(M, TSB) /\
      T2 := reduce(M, TSB') /\
-     T1 =/= T2 /\
-     QIL := '\! '\n 'assertEqual '`( metaPrettyPrint(M, TSB, printOpts) '`,
-            metaPrettyPrint(M, TSB', printOpts) '`) ' '\r 'failed. '\o '\n
-            '\! 'First 'term 'reduced 'to metaPrettyPrint(M, T1, printOpts) '\o '\n
-            '\! 'Second 'term 'reduced 'to metaPrettyPrint(M, T2, printOpts) '\o '\n .
- ceq procProps(M, 'assertEqual[T, T']) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
- ceq procProps(M, 'assertEqual[T, T']) = < 0, 1, QIL' >
-  if 'bubble[T1] := T' /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T') :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
+     T1 =/= T2 .
+ ceq procProps(M, 'assertEqual[T, T']) = noParseIn('assertEqual, T, noInfo)
+  if noParse?(M, T) .
+ ceq procProps(M, 'assertEqual[T, T']) = noParseIn('assertEqual, T', noInfo)
+  if noParse?(M, T') .
 
  **************************************************************************************
  ********************                assertDifferent               ********************
  **************************************************************************************
- ceq procProps(M, 'assertDifferent[T, T']) = < 0, 1, QIL >
+ ceq procProps(M, 'assertDifferent[T, T']) = ko('assertDifferent, (TSB, TSB'), reducedTo(T1))
   if TSB := solveBubbles(M, T) /\
      TSB' := solveBubbles(M, T') /\
      T1 := reduce(M, TSB) /\
-     T1 == reduce(M, TSB') /\
-     QIL := '\! '\n 'assertDifferent '`( metaPrettyPrint(M, TSB, printOpts) '`,
-            metaPrettyPrint(M, TSB', printOpts) '`) ' '\r 'failed. '\o '\n
-            'Terms 'reduced 'to metaPrettyPrint(M, T1, printOpts) '\n .
- ceq procProps(M, 'assertDifferent[T, T']) = < 1, 0, QIL >
+     T1 == reduce(M, TSB') .
+ ceq procProps(M, 'assertDifferent[T, T']) = ok('assertDifferent, (TSB, TSB'), noInfo)
   if TSB := solveBubbles(M, T) /\
      TSB' := solveBubbles(M, T') /\
-     reduce(M, TSB) =/= reduce(M, TSB') /\
-     QIL := '\! '\n 'assertDifferent '`( metaPrettyPrint(M, TSB, printOpts) '`,
-            metaPrettyPrint(M, TSB', printOpts) '`) ' '\g 'passed. '\o '\n .
- ceq procProps(M, 'assertDifferent[T, T']) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
- ceq procProps(M, 'assertDifferent[T, T']) = < 0, 1, QIL' >
-  if 'bubble[T1] := T' /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T') :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
+     reduce(M, TSB) =/= reduce(M, TSB') .
+ ceq procProps(M, 'assertDifferent[T, T']) = noParseIn('assertDifferent, T, noInfo)
+  if noParse?(M, T) .
+ ceq procProps(M, 'assertDifferent[T, T']) = noParseIn('assertDifferent, T', noInfo)
+  if noParse?(M, T') .
 
  **********************************************************************************
- ********************                hasSolution               ********************
+ ********************          hasSolution and noSolution         *****************
  **********************************************************************************
- ceq procProps(M, 'hasSolution[T, T', T'', T3, T4]) = UR
-  if TSB := solveBubbles(M, T) /\
+ ceq procProps(M, Q[T, T', T'', T3, T4]) = procSearch(Q, M, TSB, TSB', Q', BND, COND)
+  if Q == 'hasSolution or Q == 'noSolution /\
+     TSB := solveBubbles(M, T) /\
      TSB' := solveBubbles(M, T') /\
      'token[TI] := T'' /\
-     Q := downQid(TI) /\
-     (Q == '! or Q == '* or Q == '+) /\
+     Q' := downQid(TI) /\
+     validArrow(Q') /\
      'token[TI'] := T3 /\
-     Q' := downQid(TI') /\
-     BND := if Q' == 'unbounded
-            then unbounded
-            else rat(string(Q'), 10)
-            fi /\
-     ((T4 == 'bubble[''nil.Qid]) or (solveBubblesCond(addInfoConds(M), T4) :: Condition)) /\
-     UR := if T4 == 'bubble[''nil.Qid]
-           then procSolution(M, TSB, TSB', Q, BND, nil)
-           else procSolution(M, TSB, TSB', Q, BND, solveBubblesCond(addInfoConds(M), T4))
-           fi .
- ceq procProps(M, 'hasSolution[T, T', T'', T3, T4]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
- ceq procProps(M, 'hasSolution[T, T', T'', T3, T4]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T' /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T') :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
- ceq procProps(M, 'hasSolution[T, T', T'', T3, T4]) = < 0, 1, QIL >
-  if 'token[TI] := T'' /\
-     Q := downQid(TI) /\
-     not (Q == '! or Q == '* or Q == '+) /\
-     QIL := '\! '\n '\r 'Invalid 'search 'arrow. '\o '\n .
- ceq procProps(M, 'hasSolution[T, T', T'', T3, T4]) = < 0, 1, QIL >
-  if 'token[TI'] := T3 /\
-     Q' := downQid(TI') /\
-     not ((Q' == 'unbounded) or (rat(string(Q'), 10) :: Nat)) /\
-     QIL := '\! '\n '\r 'Invalid 'bound Q' '. '\o '\n .
- ceq procProps(M, 'hasSolution[T, T', T'', T3, T4]) = < 0, 1, QIL >
-  if not ((T4 == 'bubble[''nil.Qid]) or (solveBubblesCond(addInfoConds(M), T4) :: Condition)) /\
-     QIL := '\! '\n '\r 'Invalid 'condition. '\o '\n .
-
- op procSolution : Module Term Term Qid Bound Condition -> UnitResult .
- ceq procSolution(M, T, T', Q, BND, COND) = < 1, 0, QIL >
-  if metaSearch(M, T, T', COND, Q, BND, 0) =/= failure /\
-     QIL := '\! '\n 'hasSolution '`( metaPrettyPrint(M, T, printOpts) '`, '
-            metaPrettyPrint(M, T', printOpts) '`, ' Q '`, ' printBound(BND) '`, '
-            printCond(M, COND) '`) ' '\g 'passed. '\o '\n .
- ceq procSolution(M, T, T', Q, BND, COND) = < 0, 1, QIL >
-  if metaSearch(M, T, T', COND, Q, BND, 0) == failure /\
-     QIL := '\! '\n 'hasSolution '`( metaPrettyPrint(M, T, printOpts) '`, '
-            metaPrettyPrint(M, T', printOpts) '`, ' Q '`, ' printBound(BND) '`, '
-            printCond(M, COND) '`) ' '\r 'failed. '\o '\n .
-
- **********************************************************************************
- ********************                noSolution                ********************
- **********************************************************************************
-
- ceq procProps(M, 'noSolution[T, T', T'', T3, T4]) = UR
-  if TSB := solveBubbles(M, T) /\
-     TSB' := solveBubbles(M, T') /\
+     BND := getBound(downQid(TI')) /\
+     COND := getCond(M, T4) .
+ ceq procProps(M, Q[T, T', T'', T3, T4]) = noParseIn(Q, T, noInfo)
+  if Q == 'hasSolution or Q == 'noSolution /\
+     noParse?(M, T) .
+ ceq procProps(M, Q[T, T', T'', T3, T4]) = noParseIn(Q, T', noInfo)
+  if Q == 'hasSolution or Q == 'noSolution /\
+     noParse?(M, T') .
+ ceq procProps(M, Q[T, T', T'', T3, T4]) = wrong(Q, "Invalid search arrow.")
+  if Q == 'hasSolution or Q == 'noSolution /\
      'token[TI] := T'' /\
-     Q := downQid(TI) /\
-     (Q == '! or Q == '* or Q == '+) /\
+     not validArrow(downQid(TI)) .
+ ceq procProps(M, Q[T, T', T'', T3, T4])
+   = wrong(Q, "Invalid bound " + string(Q') + ".")
+  if Q == 'hasSolution or Q == 'noSolution /\
      'token[TI'] := T3 /\
      Q' := downQid(TI') /\
-     BND := if Q' == 'unbounded
-            then unbounded
-            else rat(string(Q'), 10)
-            fi /\
-     ((T4 == 'bubble[''nil.Qid]) or (solveBubblesCond(addInfoConds(M), T4) :: Condition)) /\
-     UR := if T4 == 'bubble[''nil.Qid]
-           then noSolution(M, TSB, TSB', Q, BND, nil)
-           else noSolution(M, TSB, TSB', Q, BND, solveBubblesCond(addInfoConds(M), T4))
-           fi .
- ceq procProps(M, 'noSolution[T, T', T'', T3, T4]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
- ceq procProps(M, 'noSolution[T, T', T'', T3, T4]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T' /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T') :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
- ceq procProps(M, 'noSolution[T, T', T'', T3, T4]) = < 0, 1, QIL >
-  if 'token[TI] := T'' /\
-     Q := downQid(TI) /\
-     not (Q == '! or Q == '* or Q == '+) /\
-     QIL := '\! '\n '\r 'Invalid 'search 'arrow. '\o '\n .
- ceq procProps(M, 'noSolution[T, T', T'', T3, T4]) = < 0, 1, QIL >
-  if 'token[TI'] := T3 /\
-     Q' := downQid(TI') /\
-     not ((Q' == 'unbounded) or (rat(string(Q'), 10) :: Nat)) /\
-     QIL := '\! '\n '\r 'Invalid 'bound Q' '. '\o '\n .
- ceq procProps(M, 'noSolution[T, T', T'', T3, T4]) = < 0, 1, QIL >
-  if not ((T4 == 'bubble[''nil.Qid]) or (solveBubblesCond(addInfoConds(M), T4) :: Condition)) /\
-     QIL := '\! '\n '\r 'Invalid 'condition. '\o '\n .
+     not (getBound(Q') :: Bound) .
+ ceq procProps(M, Q[T, T', T'', T3, T4]) = wrong(Q, "Invalid condition.")
+  if Q == 'hasSolution or Q == 'noSolution /\
+     not (getCond(M, T4) :: Condition) .
 
- op noSolution : Module Term Term Qid Bound Condition -> UnitResult .
- ceq noSolution(M, T, T', Q, BND, COND) = < 1, 0, QIL >
-  if metaSearch(M, T, T', COND, Q, BND, 0) == failure /\
-     QIL := '\! '\n 'noSolution '`( metaPrettyPrint(M, T, printOpts) '`, '
-            metaPrettyPrint(M, T', printOpts) '`, ' Q '`, '
-            printCond(M, COND) '`) ' '\g 'passed. '\o '\n .
- ceq noSolution(M, T, T', Q, BND, COND) = < 0, 1, QIL >
-  if metaSearch(M, T, T', COND, Q, BND, 0) =/= failure /\
-     QIL := '\! '\n 'noSolution '`( metaPrettyPrint(M, T, printOpts) '`, '
-            metaPrettyPrint(M, T', printOpts) '`, ' Q '`, '
-            printCond(M, COND) '`) ' '\r 'failed. '\o '\n .
+ op validArrow : Qid -> Bool .
+ eq validArrow(Q) = Q == '! or Q == '* or Q == '+ .
+
+ op getBound : Qid ~> Bound .
+ eq getBound('unbounded) = unbounded .
+ ceq getBound(Q) = N
+  if N := rat(string(Q), 10) .
+
+ op getCond : Module Term ~> Condition .
+ eq getCond(M, 'bubble[''nil.Qid]) = nil .
+ eq getCond(M, T) = solveBubblesCond(addInfoConds(M), T) [owise] .
+
+ op procSearch : Qid Module Term Term Qid Bound Condition -> UnitResult .
+ ceq procSearch(Q, M, T, T', Q', BND, COND)
+   = if (metaSearch(M, T, T', COND, Q', BND, 0) =/= failure) == (Q == 'hasSolution)
+     then ok(Q, (T, T'), I)
+     else ko(Q, (T, T'), I)
+     fi
+  if I := searchMode(Q') searchBound(BND) searchCond(COND) .
 
  **********************************************************************************
  ********************                assertSort               *********************
  **********************************************************************************
 
- ceq procProps(M, 'assertSort[T, 'bubble[T']]) = < 1, 0, QIL >
+ ceq procProps(M, 'assertSort[T, 'bubble[T']])
+   = ok('assertSort, TSB, expectedSort(S) normalForm(T1) hasSort(S))
   if TSB := solveBubbles(M, T) /\
      { T1, S } := metaReduce(M, TSB) /\
-     S == downType(T') /\
-     QIL := '\! '\n 'assertSort '`( metaPrettyPrint(M, TSB, printOpts) '`, ' S '`) '
-            '\g 'passed. '\o '\n .
- ceq procProps(M, 'assertSort[T, 'bubble[T']]) = < 0, 1, QIL >
+     S == downType(T') .
+ ceq procProps(M, 'assertSort[T, 'bubble[T']])
+   = ko('assertSort, TSB, expectedSort(Q) normalForm(T1) hasSort(S))
   if TSB := solveBubbles(M, T) /\
      { T1, S } := metaReduce(M, TSB) /\
      Q := downType(T') /\
      not (Q notIn getSorts(M)) /\
-     S =/= Q /\
-     QIL := '\! '\n 'assertSort '`( metaPrettyPrint(M, TSB, printOpts) '`, ' Q '`) '
-            '\r 'failed. '\o '\n
-            '\! 'The 'normal 'form 'is '\o metaPrettyPrint(M, T1, printOpts)
-            '\n '\! 'Its 'sort 'is '\o S '\n .
- ceq procProps(M, 'assertSort[T, 'bubble[T']]) = < 0, 1, QIL >
+     S =/= Q .
+ ceq procProps(M, 'assertSort[T, 'bubble[T']])
+   = ko('assertSort, TSB, expectedSort(Q) note("The sort " + string(Q) + " does not exist."))
   if TSB := solveBubbles(M, T) /\
      Q := downType(T') /\
-     Q notIn getSorts(M) /\
-     QIL := '\! '\n 'assertSort '`( metaPrettyPrint(M, TSB, printOpts) '`, ' Q '`) '
-            '\r 'failed. '\o '\n
-            '\! 'The 'sort Q 'does 'not 'exist. '\o '\n .
- ceq procProps(M, 'assertSort[T, 'bubble[T']]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
+     Q notIn getSorts(M) .
+ ceq procProps(M, 'assertSort[T, T']) = noParseIn('assertSort, T, noInfo)
+  if noParse?(M, T) .
 
  **********************************************************************************
  ********************               assertNoSort              *********************
  **********************************************************************************
 
- ceq procProps(M, 'assertNoSort[T]) = < 1, 0, QIL >
+ ceq procProps(M, 'assertNoSort[T]) = ok('assertNoSort, TSB, normalForm(T1) hasSort(K))
   if TSB := solveBubbles(M, T) /\
-     { T1, K } := metaReduce(M, TSB) /\
-     QIL := '\! '\n 'assertNoSort '`( metaPrettyPrint(M, TSB, printOpts) '`) '
-            '\g 'passed. '\o '\n .
- ceq procProps(M, 'assertNoSort[T]) = < 0, 1, QIL >
+     { T1, K } := metaReduce(M, TSB) .
+ ceq procProps(M, 'assertNoSort[T]) = ko('assertNoSort, TSB, normalForm(T1) hasSort(S))
   if TSB := solveBubbles(M, T) /\
-     { T1, S } := metaReduce(M, TSB) /\
-     QIL := '\! '\n 'assertNoSort '`( metaPrettyPrint(M, TSB, printOpts) '`) '
-            '\r 'failed. '\o '\n
-            '\! 'The 'normal 'form 'is '\o metaPrettyPrint(M, T1, printOpts)
-            '\n '\! 'Its 'sort 'is '\o S '\n .
- ceq procProps(M, 'assertNoSort[T]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
+     { T1, S } := metaReduce(M, TSB) .
+ ceq procProps(M, 'assertNoSort[T]) = noParseIn('assertNoSort, T, noInfo)
+  if noParse?(M, T) .
 
  **********************************************************************************
  ********************                assertLeqSort            *********************
  **********************************************************************************
- ceq procProps(M, 'assertLeqSort[T, 'bubble[T']]) = < 1, 0, QIL >
+ ceq procProps(M, 'assertLeqSort[T, 'bubble[T']])
+   = if sortLeq(M, S, Q)
+     then ok('assertLeqSort, TSB, expectedSort(Q) normalForm(T1) hasSort(S))
+     else ko('assertLeqSort, TSB, expectedSort(Q) normalForm(T1) hasSort(S))
+     fi
   if TSB := solveBubbles(M, T) /\
      { T1, S } := metaReduce(M, TSB) /\
      Q := downType(T') /\
      Q ; SS := getSorts(M) /\
-     sameKind(M, Q, S) /\
-     sortLeq(M, S, Q) /\
-     QIL := '\! '\n 'assertLeqSort '`( metaPrettyPrint(M, TSB, printOpts) '`, ' Q '`) '
-            '\g 'passed. '\o '\n .
- ceq procProps(M, 'assertLeqSort[T, 'bubble[T']]) = < 0, 1, QIL >
+     sameKind(M, Q, S) .
+ ceq procProps(M, 'assertLeqSort[T, 'bubble[T']])
+   = ko('assertLeqSort, TSB, expectedSort(Q) normalForm(T1) hasSort(S)
+                             note("The sorts do not have the same kind."))
   if TSB := solveBubbles(M, T) /\
      { T1, S } := metaReduce(M, TSB) /\
      Q := downType(T') /\
      Q ; SS := getSorts(M) /\
-     sameKind(M, Q, S) /\
-     not sortLeq(M, S, Q) /\
-     QIL := '\! '\n 'assertLeqSort '`( metaPrettyPrint(M, TSB, printOpts) '`, Q '`) '
-            '\r 'failed. '\o '\n
-            '\n '\! 'The 'normal 'form 'is metaPrettyPrint(M, T1, printOpts)
-            '\n 'Its 'sort 'is S '\n .
- ceq procProps(M, 'assertLeqSort[T, 'bubble[T']]) = < 0, 1, QIL >
+     not sameKind(M, Q, S) .
+ ceq procProps(M, 'assertLeqSort[T, 'bubble[T']])
+   = ko('assertLeqSort, TSB, expectedSort(Q) note("The sort " + string(Q) + " does not exist."))
   if TSB := solveBubbles(M, T) /\
-     { T1, S } := metaReduce(M, TSB) /\
      Q := downType(T') /\
-     Q ; SS := getSorts(M) /\
-     not sameKind(M, Q, S) /\
-     QIL := '\! '\n 'assertLeqSort '`( metaPrettyPrint(M, TSB, printOpts) '`, Q '`) '
-            '\r 'failed. '\o '\n
-            '\n '\! 'The 'normal 'form 'is metaPrettyPrint(M, T1, printOpts)
-            '\n 'Its 'sort 'is S
-            '\n 'The 'sorts 'do 'not 'have 'the 'same 'kind. '\n .
- ceq procProps(M, 'assertLeqSort[T, 'bubble[T']]) = < 0, 1, QIL >
-  if TSB := solveBubbles(M, T) /\
-     { T1, S } := metaReduce(M, TSB) /\
-     Q := downType(T') /\
-     Q notIn getSorts(M) /\
-     QIL := '\! '\n 'assertLeqSort '`( metaPrettyPrint(M, TSB, printOpts) '`, Q '`) '
-            '\r 'failed. '\o '\n
-            '\n '\! 'The 'sort Q 'does 'not 'exist. '\o '\n .
-
- ceq procProps(M, 'assertLeqSort[T, 'bubble[T']]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
+     Q notIn getSorts(M) .
+ ceq procProps(M, 'assertLeqSort[T, T']) = noParseIn('assertLeqSort, T, noInfo)
+  if noParse?(M, T) .
 
  op _notIn_ : Qid SortSet -> Bool .
  eq Q notIn (Q ; SS) = false .
  eq Q notIn SS = true [owise] .
 
  **********************************************************************************
- ********************             assertReachable            **********************
+ *************     assertReachable, assertUnreachable, assertReachableBnd    ******
  **********************************************************************************
 
- ceq procProps(M, 'assertReachable[T, T']) = < 1, 0, QIL >
+ ceq procProps(M, Q[T, T']) = procSearch(Q, M, TSB, TSB', BND, nil)
+  if Q == 'assertReachable or Q == 'assertUnreachable /\
+     TSB := solveBubbles(M, T) /\
+     TSB' := solveBubbles(M, T') /\
+     BND := unbounded .
+ ceq procProps(M, 'assertReachableBnd[T, T', 'token[TI']])
+   = procSearch('assertReachableBnd, M, TSB, TSB', N, nil)
   if TSB := solveBubbles(M, T) /\
      TSB' := solveBubbles(M, T') /\
-     T1 := reduce(M, TSB) /\
-     T2 := reduce(M, TSB') /\
-     metaSearch(M, T1, T2, nil, '*, unbounded, 0) =/= failure /\
-     QIL := '\! '\n 'assertReachable '`( metaPrettyPrint(M, T1, printOpts) '`,
-                                         metaPrettyPrint(M, T2, printOpts) '`) '
-            '\g 'passed. '\o '\n .
- ceq procProps(M, 'assertReachable[T, T']) = < 0, 1, QIL >
-  if TSB := solveBubbles(M, T) /\
-     TSB' := solveBubbles(M, T') /\
-     T1 := reduce(M, TSB) /\
-     T2 := reduce(M, TSB') /\
-     metaSearch(M, T1, T2, nil, '*, unbounded, 0) == failure /\
-     QIL := '\! '\n 'assertReachable '`( metaPrettyPrint(M, T1, printOpts) '`,
-                                         metaPrettyPrint(M, T2, printOpts) '`) '
-            '\r 'failed. '\o '\n  .
- ceq procProps(M, 'assertReachable[T, T']) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
- ceq procProps(M, 'assertReachable[T, T']) = < 0, 1, QIL' >
-  if 'bubble[T1] := T' /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T') :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
-
- ************************************************************************************
- ********************             assertUnreachable            **********************
- ************************************************************************************
-
- ceq procProps(M, 'assertUnreachable[T, T']) = < 1, 0, QIL >
-  if TSB := solveBubbles(M, T) /\
-     TSB' := solveBubbles(M, T') /\
-     T1 := reduce(M, TSB) /\
-     T2 := reduce(M, TSB') /\
-     metaSearch(M, T1, T2, nil, '*, unbounded, 0) == failure /\
-     QIL := '\! '\n 'assertUnreachable '`( metaPrettyPrint(M, T1, printOpts) '`,
-                                           metaPrettyPrint(M, T2, printOpts) '`) '
-            '\g 'passed. '\o '\n .
- ceq procProps(M, 'assertUnreachable[T, T']) = < 0, 1, QIL >
-  if TSB := solveBubbles(M, T) /\
-     TSB' := solveBubbles(M, T') /\
-     T1 := reduce(M, TSB) /\
-     T2 := reduce(M, TSB') /\
-     metaSearch(M, T1, T2, nil, '*, unbounded, 0) =/= failure /\
-     QIL := '\! '\n 'assertUnreachable '`( metaPrettyPrint(M, T1, printOpts) '`,
-                                         metaPrettyPrint(M, T2, printOpts) '`) '
-            '\r 'failed. '\o '\n  .
- ceq procProps(M, 'assertUnreachable[T, T']) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
- ceq procProps(M, 'assertUnreachable[T, T']) = < 0, 1, QIL' >
-  if 'bubble[T1] := T' /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T') :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
-
- **********************************************************************************
- ********************           assertReachableBnd           **********************
- **********************************************************************************
-
- ceq procProps(M, 'assertReachableBnd[T, T', 'token[T'']]) = < 1, 0, QIL >
-  if TSB := solveBubbles(M, T) /\
-     TSB' := solveBubbles(M, T') /\
-     T1 := reduce(M, TSB) /\
-     T2 := reduce(M, TSB') /\
-     N := rat(string(downQid(T'')), 10) /\
-     metaSearch(M, T1, T2, nil, '*, N, 0) =/= failure /\
-     QIL := '\! '\n 'assertReachableBnd '`( metaPrettyPrint(M, T1, printOpts) '`,
-                                            metaPrettyPrint(M, T2, printOpts) '`,
-                                            downQid(T'') '`) ' '\g 'passed. '\o '\n .
- ceq procProps(M, 'assertReachableBnd[T, T', 'token[T'']]) = < 0, 1, QIL >
-  if TSB := solveBubbles(M, T) /\
-     TSB' := solveBubbles(M, T') /\
-     T1 := reduce(M, TSB) /\
-     T2 := reduce(M, TSB') /\
-     N := rat(string(downQid(T'')), 10) /\
-     metaSearch(M, T1, T2, nil, '*, N, 0) == failure /\
-     QIL := '\! '\n 'assertReachableBnd '`( metaPrettyPrint(M, T1, printOpts) '`,
-                                            metaPrettyPrint(M, T2, printOpts) '`,
-                                            downQid(T'') '`) ' '\g 'failed. '\o '\n .
- ceq procProps(M, 'assertReachableBnd[T, T', 'token[T'']]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
- ceq procProps(M, 'assertReachableBnd[T, T', 'token[T'']]) = < 0, 1, QIL' >
-  if 'bubble[T1] := T' /\
-     QIL := downQidList(T1) /\
-     not (solveBubbles(M, T') :: Term) /\
-     QIL' := '\! '\n '\r 'No 'parse 'for '\o
-             '\n QIL '\n .
- ceq procProps(M, 'assertReachableBnd[T, T', 'token[TI']]) = < 0, 1, QIL >
+     N := rat(string(downQid(TI')), 10) .
+ ceq procProps(M, Q[T, T']) = noParseIn(Q, T, noInfo)
+  if Q == 'assertReachable or Q == 'assertUnreachable /\
+     noParse?(M, T) .
+ ceq procProps(M, Q[T, T']) = noParseIn(Q, T', noInfo)
+  if Q == 'assertReachable or Q == 'assertUnreachable /\
+     noParse?(M, T') .
+ ceq procProps(M, 'assertReachableBnd[T, T', T'']) = noParseIn('assertReachableBnd, T, noInfo)
+  if noParse?(M, T) .
+ ceq procProps(M, 'assertReachableBnd[T, T', T'']) = noParseIn('assertReachableBnd, T', noInfo)
+  if noParse?(M, T') .
+ ceq procProps(M, 'assertReachableBnd[T, T', 'token[TI']])
+   = wrong('assertReachableBnd, "Invalid bound " + string(Q') + ".")
   if Q' := downQid(TI') /\
-     not (rat(string(Q'), 10) :: Nat) /\
-     QIL := '\! '\n '\r 'Invalid 'bound Q' '. '\o '\n .
+     not (rat(string(Q'), 10) :: Nat) .
+
+ *** The normal forms are reached (or not) from the normal form of the first term
+ op procSearch : Qid Module Term Term Bound Condition -> UnitResult .
+ ceq procSearch(Q, M, T, T', BND, COND)
+   = if (metaSearch(M, T1, T2, COND, '*, BND, 0) =/= failure) == (Q =/= 'assertUnreachable)
+     then ok(Q, (T, T'), I)
+     else ko(Q, (T, T'), I)
+     fi
+  if T1 := reduce(M, T) /\
+     T2 := reduce(M, T') /\
+     I := if Q == 'assertReachableBnd then searchBound(BND) else noInfo fi .
 
  *** Otherwise
- eq procProps(M, T) = < 0, 1, nil > [owise] .
+ eq procProps(M, T) = wrong('unknown, "Unknown assertion.") [owise] .
+
+ ***********************************************************************
+ ***                                                                 ***
+ ***                       Text of the results                       ***
+ ***                                                                 ***
+ ***********************************************************************
+
+ *** Report of a parsed munit module and its results
+ op printResults : Term UnitResult -> QidList .
+ ceq printResults('munit_is_endu['token[T], T'], < N, N1, TRL >) = printTests(M, TRL)
+  if Q := downTerm(T, 'error) /\
+     M := upModule(Q, true) .
+ eq printResults(T, < N, N1, TRL >) = printTests(upModule('META-LEVEL, false), TRL) [owise] .
+
+ op printTests : Module TestResultList -> QidList .
+ eq printTests(M, noTests) = nil .
+ eq printTests(M, TR TRL) = printTest(M, TR) printTests(M, TRL) [owise] .
+
+ op printTest : Module TestResult -> QidList .
+ eq printTest(M, passed(Q, TL, I))
+  = '\! '\n header(M, Q, TL, I) '\g 'passed. '\o '\n printMessage(I) .
+ eq printTest(M, failed(Q, TL, I))
+  = '\! '\n header(M, Q, TL, I) '\r 'failed. '\o '\n details(M, Q, I) .
+ eq printTest(M, noParse(Q, QIL, I))
+  = '\! '\n '\r 'No 'parse 'for '\o '\n QIL '\n details(M, Q, I) .
+ eq printTest(M, invalid(Q, St)) = '\! '\n '\r tokenize(St) '\o '\n .
+ eq printTest(M, moduleNotLoaded(Q))
+  = '\n '\r '\! 'Error: '\o 'The 'module 'is 'not 'loaded. '\n .
+
+ op printMessage : Info -> QidList .
+ eq printMessage(message(Q) I) = ' '---> ' Q '\n printMessage(I) .
+ eq printMessage(I) = nil [owise] .
+
+ op header : Module Qid TermList Info -> QidList .
+ eq header(M, Q, TL, I) = name(Q) '`( printArgs(M, TL) printExtra(M, I) '`) ' .
+
+ op name : Qid -> Qid .
+ eq name('assertTrueMsg) = 'assertTrue .
+ eq name(Q) = Q [owise] .
+
+ op printArgs : Module TermList -> QidList .
+ eq printArgs(M, empty) = nil .
+ eq printArgs(M, T) = metaPrettyPrint(M, T, printOpts) .
+ eq printArgs(M, (T, T', TL)) = metaPrettyPrint(M, T, printOpts) '`, printArgs(M, (T', TL)) .
+
+ *** Items that are arguments of the assertion
+ op printExtra : Module Info -> QidList .
+ eq printExtra(M, noInfo) = nil .
+ eq printExtra(M, expectedSort(Ty) I) = '`, Ty printExtra(M, I) .
+ eq printExtra(M, searchMode(Q) I) = '`, Q printExtra(M, I) .
+ eq printExtra(M, searchBound(BND) I) = '`, printBound(BND) printExtra(M, I) .
+ eq printExtra(M, searchCond(COND) I) = '`, printCond(M, COND) printExtra(M, I) .
+ eq printExtra(M, IT I) = printExtra(M, I) [owise] .
+
+ *** Items that explain the result
+ op details : Module Qid Info -> QidList .
+ eq details(M, Q, noInfo) = nil .
+ eq details(M, 'assertDifferent, reducedTo(T) I)
+  = 'Terms 'reduced 'to metaPrettyPrint(M, T, printOpts) '\n details(M, 'assertDifferent, I) .
+ ceq details(M, Q, reducedTo(T) I)
+  = '\! 'Term 'reduced 'to metaPrettyPrint(M, T, printOpts) '\o '\n details(M, Q, I)
+  if Q =/= 'assertDifferent .
+ eq details(M, Q, firstReducedTo(T) I)
+  = '\! 'First 'term 'reduced 'to metaPrettyPrint(M, T, printOpts) '\o '\n details(M, Q, I) .
+ eq details(M, Q, secondReducedTo(T) I)
+  = '\! 'Second 'term 'reduced 'to metaPrettyPrint(M, T, printOpts) '\o '\n details(M, Q, I) .
+ eq details(M, Q, normalForm(T) hasSort(Ty) I)
+  = '\! 'The 'normal 'form 'is '\o metaPrettyPrint(M, T, printOpts) '\n
+    '\! 'Its 'sort 'is '\o Ty '\n details(M, Q, I) .
+ eq details(M, Q, note(St) I) = '\! tokenize(St) '\o '\n details(M, Q, I) .
+ eq details(M, Q, message(Q') I) = ' '---> ' Q' '\n details(M, Q, I) .
+ eq details(M, Q, IT I) = details(M, Q, I) [owise] .
 endfm
 
