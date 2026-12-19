@@ -1,4 +1,3 @@
-load full-maude.maude
 load GEO2D.maude
 
 fmod DICC-FIGURES is
