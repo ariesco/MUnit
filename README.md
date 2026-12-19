@@ -18,6 +18,8 @@ Syntax and use
 Unit tests are defined in modules with syntax **munit MODULE is ASSERTIONS endu**,
 where **MODULE** is the name of the module that will be tested and **ASSERTIONS**
 is a list of assertions following the syntax described below.
+A file can contain several **munit** modules, possibly for different modules
+under test; their results are added up.
 Line comments starting with **\*\*\*** or **---** can be used inside the module.
 
 Take into account the following instructions when using the tool:
@@ -130,7 +132,10 @@ The items of **INFO** are:
 assertion, normal form and its least sort (**assertSort**, **assertNoSort**,
 **assertLeqSort**).
 - **searchMode(Q)**, **searchBound(B)** and **searchCond(C)**: arguments of the
-searches (**hasSolution**, **noSolution**, **assertReachableBnd**).
+searches (**hasSolution**, **noSolution**, **assertReachableBnd**,
+**assertUnreachableBnd**) and condition of **assertMatchesCond**.
+- **matchedWith(SB)**: substitution found by **assertMatches** and
+**assertMatchesCond** when they pass.
 - **message(Q)**: message of **assertTrueMsg**.
 - **note(MSG)**: any other explanation.
 
@@ -168,7 +173,13 @@ unbounded number of steps.
 an unbounded number of steps.
 * **assertReachableBnd(t, t', bnd)** passes if **t'** is reachable from **t** within
 **bnd** steps.
-* **hasSolution(t, pat, mode, bound, cond)}** passes when there exists at least one
+* **assertUnreachableBnd(t, t', bnd)** passes if **t'** is not reachable from **t**
+within **bnd** steps.
+* **assertMatches(t, pat)** passes if the normal form of **t** matches the pattern
+**pat**, which may contain variables (e.g., **s(N:Nat)**).
+* **assertMatchesCond(t, pat, cond)** passes if the normal form of **t** matches
+**pat** with a substitution that fulfills the condition **cond**.
+* **hasSolution(t, pat, mode, bound, cond)** passes when there exists at least one
 reachable term that, starting from **t**, matches the pattern **pat** and fulfills the
 condition **cond** in at most **bound** (either **unbounded** or a natural
 number) steps. The **mode** can be either *, for 0 or more steps; +, for 1

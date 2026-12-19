@@ -6,7 +6,7 @@ load munitIO.maude
 
 
 *** for debugging purposes
-set print attribute on .
+set print attribute off .
 
 erew run .
 

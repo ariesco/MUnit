@@ -66,7 +66,9 @@ fmod MUNIT-SIGNATURE is
 
   sorts @Token@ @NeTokenList@ @Bubble@ .
 
-  sorts @MUnitModule@ @MUnitPredicate@ @MUnitPredList@ .
+  sorts @MUnitModule@ @MUnitModuleList@ @MUnitPredicate@ @MUnitPredList@ .
+  subsort @MUnitModule@ < @MUnitModuleList@ .
+  op __ : @MUnitModuleList@ @MUnitModuleList@ -> @MUnitModuleList@ [ctor assoc] .
   subsort @MUnitPredicate@ < @MUnitPredList@ .
 
   op __ : @MUnitPredList@ @MUnitPredList@ -> @MUnitPredList@ [ctor assoc] .
@@ -121,6 +123,25 @@ fmod MUNIT-SIGNATURE is
   *** Usage: assertReachableBnd(t, t', bnd)                                     ***
   *********************************************************************************
   op assertReachableBnd : @Bubble@ @Bubble@ @Token@ -> @MUnitPredicate@ [ctor] .
+
+  *********************************************************************************
+  *** Indicates that t' is not reachable from t within n steps.                 ***
+  *** Usage: assertUnreachableBnd(t, t', bnd)                                   ***
+  *********************************************************************************
+  op assertUnreachableBnd : @Bubble@ @Bubble@ @Token@ -> @MUnitPredicate@ [ctor] .
+
+  *********************************************************************************
+  *** Indicates that the normal form of t matches the pattern pat.            ***
+  *** Usage: assertMatches(t, pat)                                              ***
+  *********************************************************************************
+  op assertMatches : @Bubble@ @Bubble@ -> @MUnitPredicate@ [ctor] .
+
+  *********************************************************************************
+  *** Indicates that the normal form of t matches the pattern pat with a        ***
+  *** substitution that fulfills the condition cond.                            ***
+  *** Usage: assertMatchesCond(t, pat, cond)                                    ***
+  *********************************************************************************
+  op assertMatchesCond : @Bubble@ @Bubble@ @Bubble@ -> @MUnitPredicate@ [ctor] .
 
   *********************************************************************************
   *** Indicates that a search starting in t, having pat as pattern, with the    ***
@@ -245,20 +266,30 @@ fmod MUNIT-STRING is
 
   op runTestsString : String -> MUnitAnswer .
   ceq runTestsString(S) = testModule(T)
-   if {T, Ty} := metaParse(MUNIT-GRAMMAR, tokenize(stripComments(S)), '@MUnitModule@) .
+   if {T, Ty} := metaParse(MUNIT-GRAMMAR, tokenize(stripComments(S)), '@MUnitModuleList@) .
 
   *** Runs a parsed munit module, turning module-level problems into errors
   vars T1 T2 : Term .
   var  Q : Qid .
   op testModule : Term -> MUnitAnswer .
   ceq testModule(T) = munitError("The module " + string(Q) + " is not loaded.")
-   if 'munit_is_endu['token[T1], T2] := T /\
-      Q := downTerm(T1, 'error) /\
-      not (upModule(Q, true) :: Module) .
+   if Q := missingModule(T) .
   ceq testModule(T) = munitError("The tests could not be executed.")
    if not (procMUnit(T) :: UnitResult) .
   eq testModule(T) = procMUnit(T) [owise] .
   eq runTestsString(S) = munitError("The text is not a valid munit module.") [owise] .
+
+  *** First module under test that is not loaded
+  var NTL : NeTermList .
+  op missingModule : Term ~> Qid .
+  ceq missingModule('munit_is_endu['token[T1], T2]) = Q
+   if Q := downTerm(T1, 'error) /\
+      not (upModule(Q, true) :: Module) .
+  ceq missingModule('__[T1, NTL]) = Q
+   if Q := missingModule(T1) .
+  ceq missingModule('__[T1, NTL]) = Q
+   if not (missingModule(T1) :: Qid) /\
+      Q := missingModule(wrap(NTL)) .
 endfm
 
 mod MUNIT-IO is
@@ -278,7 +309,6 @@ mod MUNIT-IO is
  ***             ***
 
  var  AtS : AttributeSet .
- var  RP? : ResultPair? .
  vars S D TXT : String .
  vars CORR FAIL : Nat .
  var  UR : UnitResult .
@@ -343,7 +373,7 @@ mod MUNIT-IO is
 
  op mu-banner : -> String .
  eq mu-banner = "\n\t\t MUnit: a unit testing framework for Maude." +
-                "\n\t\t    Version 2.0 (October 23rd, \s2025)\n\n" .
+                "\n\t\t    Version 2.0 (October 23rd, 2025)\n\n" .
 
  op printUR : Term UnitResult -> String .
  eq printUR(T, < CORR, FAIL, TRL >) = "\n" + string(CORR + FAIL, 10) + " test cases were executed.\n" +
@@ -417,17 +447,17 @@ mod MUNIT-IO is
       < munit : MUnit | state: processing, data: D, mode: MD, AtS >
    => < munit : MUnit | state: afterWrite(MD), data: "", mode: MD, AtS >
       write(stdout, munit, noModuleParseMsg)
-   if MD =/= batch /\ not (metaParse(MUNIT-GRAMMAR, tokenize(D), '@MUnitModule@) :: ResultPair) .
+   if MD =/= batch /\ not (metaParse(MUNIT-GRAMMAR, tokenize(D), '@MUnitModuleList@) :: ResultPair) .
 
   crl [parse-module-error-batch] :
       < munit : MUnit | state: processing, data: D, mode: batch, AtS >
    => munitResult(munitError("The file is not a valid munit module."))
-   if not (metaParse(MUNIT-GRAMMAR, tokenize(D), '@MUnitModule@) :: ResultPair) .
+   if not (metaParse(MUNIT-GRAMMAR, tokenize(D), '@MUnitModuleList@) :: ResultPair) .
 
   crl [parse-module] :
       < munit : MUnit | state: processing, data: D, parsed: maybe, AtS >
    => < munit : MUnit | state: executing, data: "", parsed: T, AtS >
-   if {T, Ty} := metaParse(MUNIT-GRAMMAR, tokenize(D), '@MUnitModule@) .
+   if {T, Ty} := metaParse(MUNIT-GRAMMAR, tokenize(D), '@MUnitModuleList@) .
 
  ************************
  ***                  ***
@@ -502,8 +532,7 @@ mod MUNIT-IO is
      < munit : MUnit | state: idle, AtS >
   => < munit : MUnit | state: write&wait, AtS >
      write(stdout, munit, noParseMsg)
-  if RP:ResultPair? := metaParse(COMMANDS-GRAMMAR, tokenize(S), '@Command@) /\
-     not (metaParse(COMMANDS-GRAMMAR, tokenize(S), '@Command@) :: ResultPair) [print RP:ResultPair?] .
+  if not (metaParse(COMMANDS-GRAMMAR, tokenize(S), '@Command@) :: ResultPair) .
 
  ************************************
  ***                              ***

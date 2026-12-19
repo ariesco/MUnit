@@ -41,10 +41,13 @@ fmod UNIT-RESULT is
  op hasSort : Type -> InfoItem [ctor] .
  *** Sort given in assertSort and assertLeqSort
  op expectedSort : Type -> InfoItem [ctor] .
- *** Search arrow, bound and condition (searches and assertReachableBnd)
+ *** Search arrow, bound and condition (searches, bounded reachability and
+ *** assertMatchesCond)
  op searchMode : Qid -> InfoItem [ctor] .
  op searchBound : Bound -> InfoItem [ctor] .
  op searchCond : Condition -> InfoItem [ctor] .
+ *** Substitution found by assertMatches and assertMatchesCond
+ op matchedWith : Substitution -> InfoItem [ctor] .
  *** Message of assertTrueMsg
  op message : Qid -> InfoItem [ctor] .
  *** Any other explanation
@@ -99,6 +102,12 @@ fmod AUX is
  ceq downQidList((TL, TL')) = (downQidList(TL) downQidList(TL'))
   if TL =/= empty /\ TL' =/= empty .
  eq downQidList(QI) = downQid(QI) [owise] .
+
+ *** Rebuilds a list of the munit grammar from its arguments
+ var NTL : NeTermList .
+ op wrap : NeTermList -> Term .
+ eq wrap(T) = T .
+ eq wrap((T, NTL)) = '__[T, NTL] .
 
  op reduce : Module Term -> Term [memo] .
  eq reduce(M, T) = getTerm(metaReduce(M, T)) .
@@ -238,6 +247,7 @@ fmod MUNIT-COMMAND-PROCESSING is
  var  SS : SortSet .
  var  C : Constant .
  var  BND : Bound .
+ var  SB? : Substitution? .
  var  T? : [Term] .
  var  M : Module .
  vars Q Q' : Qid .
@@ -253,6 +263,11 @@ fmod MUNIT-COMMAND-PROCESSING is
  op procMUnit : Term -> UnitResult .
  ceq procMUnit('munit_is_endu['token[T], T']) = procMUnit(Q, T')
   if Q := downTerm(T, 'error) .
+
+ var NTL : NeTermList .
+ ceq procMUnit('__[T, NTL]) = < N + N', N1 + N1', TRL TRL' >
+  if < N, N1, TRL > := procMUnit(T) /\
+     < N', N1', TRL' > := procMUnit(wrap(NTL)) .
 
  op procMUnit : Qid Term -> UnitResult .
  ceq procMUnit(Q, T) = procProps(M, T)
@@ -483,14 +498,13 @@ fmod MUNIT-COMMAND-PROCESSING is
  *************     assertReachable, assertUnreachable, assertReachableBnd    ******
  **********************************************************************************
 
- ceq procProps(M, Q[T, T']) = procSearch(Q, M, TSB, TSB', BND, nil)
+ ceq procProps(M, Q[T, T']) = procSearch(Q, M, TSB, TSB', unbounded, nil)
   if Q == 'assertReachable or Q == 'assertUnreachable /\
      TSB := solveBubbles(M, T) /\
-     TSB' := solveBubbles(M, T') /\
-     BND := unbounded .
- ceq procProps(M, 'assertReachableBnd[T, T', 'token[TI']])
-   = procSearch('assertReachableBnd, M, TSB, TSB', N, nil)
-  if TSB := solveBubbles(M, T) /\
+     TSB' := solveBubbles(M, T') .
+ ceq procProps(M, Q[T, T', 'token[TI']]) = procSearch(Q, M, TSB, TSB', N, nil)
+  if bounded?(Q) /\
+     TSB := solveBubbles(M, T) /\
      TSB' := solveBubbles(M, T') /\
      N := rat(string(downQid(TI')), 10) .
  ceq procProps(M, Q[T, T']) = noParseIn(Q, T, noInfo)
@@ -499,25 +513,71 @@ fmod MUNIT-COMMAND-PROCESSING is
  ceq procProps(M, Q[T, T']) = noParseIn(Q, T', noInfo)
   if Q == 'assertReachable or Q == 'assertUnreachable /\
      noParse?(M, T') .
- ceq procProps(M, 'assertReachableBnd[T, T', T'']) = noParseIn('assertReachableBnd, T, noInfo)
-  if noParse?(M, T) .
- ceq procProps(M, 'assertReachableBnd[T, T', T'']) = noParseIn('assertReachableBnd, T', noInfo)
-  if noParse?(M, T') .
- ceq procProps(M, 'assertReachableBnd[T, T', 'token[TI']])
-   = wrong('assertReachableBnd, "Invalid bound " + string(Q') + ".")
-  if Q' := downQid(TI') /\
+ ceq procProps(M, Q[T, T', T'']) = noParseIn(Q, T, noInfo)
+  if bounded?(Q) /\
+     noParse?(M, T) .
+ ceq procProps(M, Q[T, T', T'']) = noParseIn(Q, T', noInfo)
+  if bounded?(Q) /\
+     noParse?(M, T') .
+ ceq procProps(M, Q[T, T', 'token[TI']])
+   = wrong(Q, "Invalid bound " + string(Q') + ".")
+  if bounded?(Q) /\
+     Q' := downQid(TI') /\
      not (rat(string(Q'), 10) :: Nat) .
+
+ op bounded? : Qid -> Bool .
+ eq bounded?(Q) = Q == 'assertReachableBnd or Q == 'assertUnreachableBnd .
 
  *** The normal forms are reached (or not) from the normal form of the first term
  op procSearch : Qid Module Term Term Bound Condition -> UnitResult .
  ceq procSearch(Q, M, T, T', BND, COND)
-   = if (metaSearch(M, T1, T2, COND, '*, BND, 0) =/= failure) == (Q =/= 'assertUnreachable)
+   = if (metaSearch(M, T1, T2, COND, '*, BND, 0) =/= failure)
+        == (not (Q == 'assertUnreachable or Q == 'assertUnreachableBnd))
      then ok(Q, (T, T'), I)
      else ko(Q, (T, T'), I)
      fi
   if T1 := reduce(M, T) /\
      T2 := reduce(M, T') /\
-     I := if Q == 'assertReachableBnd then searchBound(BND) else noInfo fi .
+     I := if bounded?(Q) then searchBound(BND) else noInfo fi .
+
+ **********************************************************************************
+ ********************               assertMatches             *********************
+ **********************************************************************************
+
+ ceq procProps(M, 'assertMatches[T, T']) = procMatch('assertMatches, M, TSB, TSB', nil, noInfo)
+  if TSB := solveBubbles(M, T) /\
+     TSB' := solveBubbles(M, T') .
+ ceq procProps(M, 'assertMatchesCond[T, T', T3])
+   = procMatchCond(M, TSB, TSB', getCond(M, T3))
+  if TSB := solveBubbles(M, T) /\
+     TSB' := solveBubbles(M, T') /\
+     validCond?(M, T3) .
+ ceq procProps(M, 'assertMatches[T, T']) = noParseIn('assertMatches, T, noInfo)
+  if noParse?(M, T) .
+ ceq procProps(M, 'assertMatches[T, T']) = noParseIn('assertMatches, T', noInfo)
+  if noParse?(M, T') .
+ ceq procProps(M, 'assertMatchesCond[T, T', T'']) = noParseIn('assertMatchesCond, T, noInfo)
+  if noParse?(M, T) .
+ ceq procProps(M, 'assertMatchesCond[T, T', T'']) = noParseIn('assertMatchesCond, T', noInfo)
+  if noParse?(M, T') .
+ ceq procProps(M, 'assertMatchesCond[T, T', T'']) = wrong('assertMatchesCond, "Invalid condition.")
+  if not validCond?(M, T'') .
+
+ op validCond? : Module Term -> Bool .
+ eq validCond?(M, T) = getCond(M, T) :: Condition .
+
+ op procMatchCond : Module Term Term Condition -> UnitResult .
+ eq procMatchCond(M, T, T', COND) = procMatch('assertMatchesCond, M, T, T', COND, searchCond(COND)) .
+
+ *** The pattern is matched against the normal form of the term
+ op procMatch : Qid Module Term Term Condition Info -> UnitResult .
+ ceq procMatch(Q, M, T, T', COND, I)
+   = if SB? :: Substitution
+     then ok(Q, (T, T'), I reducedTo(T1) matchedWith(SB?))
+     else ko(Q, (T, T'), I reducedTo(T1))
+     fi
+  if T1 := reduce(M, T) /\
+     SB? := metaMatch(M, T', T1, COND, 0) .
 
  *** Otherwise
  eq procProps(M, T) = wrong('unknown, "Unknown assertion.") [owise] .
@@ -533,7 +593,32 @@ fmod MUNIT-COMMAND-PROCESSING is
  ceq printResults('munit_is_endu['token[T], T'], < N, N1, TRL >) = printTests(M, TRL)
   if Q := downTerm(T, 'error) /\
      M := upModule(Q, true) .
+ ceq printResults('__[T, NTL], < N, N1, TRL >)
+   = printResults(T, < 0, 0, take(N', TRL) >)
+     printResults(wrap(NTL), < 0, 0, drop(N', TRL) >)
+  if N' := entries(T) .
  eq printResults(T, < N, N1, TRL >) = printTests(upModule('META-LEVEL, false), TRL) [owise] .
+
+ *** Number of results of a munit module: one per assertion, or one if the
+ *** module under test is not loaded
+ op entries : Term -> Nat .
+ ceq entries('munit_is_endu['token[T], T'])
+   = if upModule(Q, true) :: Module then leaves(T') else 1 fi
+  if Q := downTerm(T, 'error) .
+
+ op leaves : Term -> Nat .
+ eq leaves('__[T, NTL]) = leaves(T) + leaves(wrap(NTL)) .
+ eq leaves(T) = 1 [owise] .
+
+ op take : Nat TestResultList -> TestResultList .
+ eq take(0, TRL) = noTests .
+ eq take(s N, noTests) = noTests .
+ eq take(s N, TR TRL) = TR take(N, TRL) .
+
+ op drop : Nat TestResultList -> TestResultList .
+ eq drop(0, TRL) = TRL .
+ eq drop(s N, noTests) = noTests .
+ eq drop(s N, TR TRL) = drop(N, TRL) .
 
  op printTests : Module TestResultList -> QidList .
  eq printTests(M, noTests) = nil .
@@ -548,7 +633,7 @@ fmod MUNIT-COMMAND-PROCESSING is
   = '\! '\n '\r 'No 'parse 'for '\o '\n QIL '\n details(M, Q, I) .
  eq printTest(M, invalid(Q, St)) = '\! '\n '\r tokenize(St) '\o '\n .
  eq printTest(M, moduleNotLoaded(Q))
-  = '\n '\r '\! 'Error: '\o 'The 'module 'is 'not 'loaded. '\n .
+  = '\n '\r '\! 'Error: '\o 'The 'module Q 'is 'not 'loaded. '\n .
 
  op printMessage : Info -> QidList .
  eq printMessage(message(Q) I) = ' '---> ' Q '\n printMessage(I) .
