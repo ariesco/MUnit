@@ -244,8 +244,20 @@ fmod MUNIT-STRING is
   eq skipComment(S) = "" [owise] .
 
   op runTestsString : String -> MUnitAnswer .
-  ceq runTestsString(S) = procMUnit(T)
+  ceq runTestsString(S) = testModule(T)
    if {T, Ty} := metaParse(MUNIT-GRAMMAR, tokenize(stripComments(S)), '@MUnitModule@) .
+
+  *** Runs a parsed munit module, turning module-level problems into errors
+  vars T1 T2 : Term .
+  var  Q : Qid .
+  op testModule : Term -> MUnitAnswer .
+  ceq testModule(T) = munitError("The module " + string(Q) + " is not loaded.")
+   if 'munit_is_endu['token[T1], T2] := T /\
+      Q := downTerm(T1, 'error) /\
+      not (upModule(Q, true) :: Module) .
+  ceq testModule(T) = munitError("The tests could not be executed.")
+   if not (procMUnit(T) :: UnitResult) .
+  eq testModule(T) = procMUnit(T) [owise] .
   eq runTestsString(S) = munitError("The text is not a valid munit module.") [owise] .
 endfm
 
@@ -343,6 +355,9 @@ mod MUNIT-IO is
  op fileErrorMsg : String -> String .
  eq fileErrorMsg(S) = errorMsg + "The file could not be opened: " + S + "\n\n" .
 
+ op execErrorMsg : -> String .
+ eq execErrorMsg = errorMsg + "The tests could not be executed.\n\n" .
+
  op printRed : String -> String .
  eq printRed(S) = printTokens('\! '\r) + S + printTokens('\o) .
 
@@ -427,10 +442,15 @@ mod MUNIT-IO is
    if MD =/= batch /\ UR := procMUnit(T) /\
       S := printUR(UR) .
 
-  crl [execute-batch] :
+  crl [execute-error] :
+      < munit : MUnit | state: executing, parsed: T, mode: MD, AtS >
+   => < munit : MUnit | state: afterWrite(MD), parsed: maybe, mode: MD, AtS >
+      write(stdout, munit, execErrorMsg)
+   if MD =/= batch /\ not (procMUnit(T) :: UnitResult) .
+
+  rl [execute-batch] :
       < munit : MUnit | state: executing, parsed: T, mode: batch, AtS >
-   => munitResult(UR)
-   if UR := procMUnit(T) .
+   => munitResult(testModule(T)) .
 
  ********************
  ***              ***

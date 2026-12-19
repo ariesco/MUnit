@@ -123,12 +123,15 @@ normal form by means of equations.
 * **assertDifferent(t, t')** passes if the normal forms of **t** and **t'** are
 different.
 * **assertTrue(t)** passes if the normal form of **t** is **true**.
+* **assertTrueMsg(t, msg)** is like **assertTrue(t)**, but also prints the message **msg**.
 * **assertFalse(t)** passes if the normal form of **t** is **false**.
 * **assertSort(t, s)** passes if the normal form of **t** has exactly sort **s**.
 * **assertNoSort(t)** passes if the normal form of **t** is defined at the kind level.
 * **assertLeqSort(t, s)** passes if the normal form of **t** has sort **s'**, with **s' <= s**.
 * **assertReachable(t, t')** passes if **t'** is reachable from **t** within an
 unbounded number of steps.
+* **assertUnreachable(t, t')** passes if **t'** is not reachable from **t** within
+an unbounded number of steps.
 * **assertReachableBnd(t, t', bnd)** passes if **t'** is reachable from **t** within
 **bnd** steps.
 * **hasSolution(t, pat, mode, bound, cond)}** passes when there exists at least one

@@ -312,7 +312,7 @@ fmod MUNIT-COMMAND-PROCESSING is
  ceq procProps(M, 'assertEqual[T, T']) = < 0, 1, QIL' >
   if 'bubble[T1] := T' /\
      QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
+     not (solveBubbles(M, T') :: Term) /\
      QIL' := '\! '\n '\r 'No 'parse 'for '\o
              '\n QIL '\n .
 
@@ -333,16 +333,16 @@ fmod MUNIT-COMMAND-PROCESSING is
      reduce(M, TSB) =/= reduce(M, TSB') /\
      QIL := '\! '\n 'assertDifferent '`( metaPrettyPrint(M, TSB, printOpts) '`,
             metaPrettyPrint(M, TSB', printOpts) '`) ' '\g 'passed. '\o '\n .
- ceq procProps(M, 'assertDifferent[T, T']) = < 0, 1, QIL >
+ ceq procProps(M, 'assertDifferent[T, T']) = < 0, 1, QIL' >
   if 'bubble[T1] := T /\
      QIL := downQidList(T1) /\
      not (solveBubbles(M, T) :: Term) /\
      QIL' := '\! '\n '\r 'No 'parse 'for '\o
              '\n QIL '\n .
- ceq procProps(M, 'assertDifferent[T, T']) = < 0, 1, QIL >
+ ceq procProps(M, 'assertDifferent[T, T']) = < 0, 1, QIL' >
   if 'bubble[T1] := T' /\
      QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
+     not (solveBubbles(M, T') :: Term) /\
      QIL' := '\! '\n '\r 'No 'parse 'for '\o
              '\n QIL '\n .
 
@@ -375,7 +375,7 @@ fmod MUNIT-COMMAND-PROCESSING is
  ceq procProps(M, 'hasSolution[T, T', T'', T3, T4]) = < 0, 1, QIL' >
   if 'bubble[T1] := T' /\
      QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
+     not (solveBubbles(M, T') :: Term) /\
      QIL' := '\! '\n '\r 'No 'parse 'for '\o
              '\n QIL '\n .
  ceq procProps(M, 'hasSolution[T, T', T'', T3, T4]) = < 0, 1, QIL >
@@ -434,7 +434,7 @@ fmod MUNIT-COMMAND-PROCESSING is
  ceq procProps(M, 'noSolution[T, T', T'', T3, T4]) = < 0, 1, QIL' >
   if 'bubble[T1] := T' /\
      QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
+     not (solveBubbles(M, T') :: Term) /\
      QIL' := '\! '\n '\r 'No 'parse 'for '\o
              '\n QIL '\n .
  ceq procProps(M, 'noSolution[T, T', T'', T3, T4]) = < 0, 1, QIL >
@@ -446,7 +446,7 @@ fmod MUNIT-COMMAND-PROCESSING is
   if 'token[TI'] := T3 /\
      Q' := downQid(TI') /\
      not ((Q' == 'unbounded) or (rat(string(Q'), 10) :: Nat)) /\
-     QIL := '\! '\n '\r 'Invalid 'bound. '\o '\n .
+     QIL := '\! '\n '\r 'Invalid 'bound Q' '. '\o '\n .
  ceq procProps(M, 'noSolution[T, T', T'', T3, T4]) = < 0, 1, QIL >
   if not ((T4 == 'bubble[''nil.Qid]) or (solveBubblesCond(addInfoConds(M), T4) :: Condition)) /\
      QIL := '\! '\n '\r 'Invalid 'condition. '\o '\n .
@@ -477,11 +477,19 @@ fmod MUNIT-COMMAND-PROCESSING is
   if TSB := solveBubbles(M, T) /\
      { T1, S } := metaReduce(M, TSB) /\
      Q := downType(T') /\
+     not (Q notIn getSorts(M)) /\
      S =/= Q /\
      QIL := '\! '\n 'assertSort '`( metaPrettyPrint(M, TSB, printOpts) '`, ' Q '`) '
             '\r 'failed. '\o '\n
             '\! 'The 'normal 'form 'is '\o metaPrettyPrint(M, T1, printOpts)
             '\n '\! 'Its 'sort 'is '\o S '\n .
+ ceq procProps(M, 'assertSort[T, 'bubble[T']]) = < 0, 1, QIL >
+  if TSB := solveBubbles(M, T) /\
+     Q := downType(T') /\
+     Q notIn getSorts(M) /\
+     QIL := '\! '\n 'assertSort '`( metaPrettyPrint(M, TSB, printOpts) '`, ' Q '`) '
+            '\r 'failed. '\o '\n
+            '\! 'The 'sort Q 'does 'not 'exist. '\o '\n .
  ceq procProps(M, 'assertSort[T, 'bubble[T']]) = < 0, 1, QIL' >
   if 'bubble[T1] := T /\
      QIL := downQidList(T1) /\
@@ -490,7 +498,7 @@ fmod MUNIT-COMMAND-PROCESSING is
              '\n QIL '\n .
 
  **********************************************************************************
- ********************                assertSort               *********************
+ ********************               assertNoSort              *********************
  **********************************************************************************
 
  ceq procProps(M, 'assertNoSort[T]) = < 1, 0, QIL >
@@ -553,7 +561,14 @@ fmod MUNIT-COMMAND-PROCESSING is
      Q notIn getSorts(M) /\
      QIL := '\! '\n 'assertLeqSort '`( metaPrettyPrint(M, TSB, printOpts) '`, Q '`) '
             '\r 'failed. '\o '\n
-            '\n '\! 'The Q 'does 'not 'exist. '\n .
+            '\n '\! 'The 'sort Q 'does 'not 'exist. '\o '\n .
+
+ ceq procProps(M, 'assertLeqSort[T, 'bubble[T']]) = < 0, 1, QIL' >
+  if 'bubble[T1] := T /\
+     QIL := downQidList(T1) /\
+     not (solveBubbles(M, T) :: Term) /\
+     QIL' := '\! '\n '\r 'No 'parse 'for '\o
+             '\n QIL '\n .
 
  op _notIn_ : Qid SortSet -> Bool .
  eq Q notIn (Q ; SS) = false .
@@ -590,7 +605,7 @@ fmod MUNIT-COMMAND-PROCESSING is
  ceq procProps(M, 'assertReachable[T, T']) = < 0, 1, QIL' >
   if 'bubble[T1] := T' /\
      QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
+     not (solveBubbles(M, T') :: Term) /\
      QIL' := '\! '\n '\r 'No 'parse 'for '\o
              '\n QIL '\n .
 
@@ -625,7 +640,7 @@ fmod MUNIT-COMMAND-PROCESSING is
  ceq procProps(M, 'assertUnreachable[T, T']) = < 0, 1, QIL' >
   if 'bubble[T1] := T' /\
      QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
+     not (solveBubbles(M, T') :: Term) /\
      QIL' := '\! '\n '\r 'No 'parse 'for '\o
              '\n QIL '\n .
 
@@ -662,7 +677,7 @@ fmod MUNIT-COMMAND-PROCESSING is
  ceq procProps(M, 'assertReachableBnd[T, T', 'token[T'']]) = < 0, 1, QIL' >
   if 'bubble[T1] := T' /\
      QIL := downQidList(T1) /\
-     not (solveBubbles(M, T) :: Term) /\
+     not (solveBubbles(M, T') :: Term) /\
      QIL' := '\! '\n '\r 'No 'parse 'for '\o
              '\n QIL '\n .
  ceq procProps(M, 'assertReachableBnd[T, T', 'token[TI']]) = < 0, 1, QIL >
